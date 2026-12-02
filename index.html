@@ -15,6 +15,27 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="sp-bloom"></div>
+  <svg class="sp-ring" viewBox="0 0 300 300" id="spRing"></svg>
+  <img class="sp-logo" src="icons/logo-dark.png" alt="">
+  <div class="sp-line"></div>
+</div>
+<script>
+/* Opening animation: logo, LED ring lights up, red bloom, then reveal. Tap to skip. */
+(function () {
+  var sp = document.getElementById('splash'), ring = document.getElementById('spRing'), N = 40, d = '';
+  if (!sp) return;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (var i = 0; i < N; i++) { var a = i / N * 2 * Math.PI - Math.PI / 2;
+    d += '<circle cx="' + (150 + 128 * Math.cos(a)).toFixed(1) + '" cy="' + (150 + 128 * Math.sin(a)).toFixed(1) + '" r="4.6" style="animation-delay:' + (0.35 + i * 0.018).toFixed(3) + 's"/>'; }
+  ring.innerHTML = d;
+  var gone = false;
+  function end() { if (gone) return; gone = true; sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 500); }
+  sp.addEventListener('click', end);
+  setTimeout(end, reduce ? 600 : 2300);
+})();
+</script>
 <header id="bar" class="ui-top"></header>
 <main id="app" aria-live="polite"></main>
 <nav id="tabs" class="tabs" hidden>

@@ -241,3 +241,18 @@ body.sess .btn.ghost{background:transparent;border-color:#4a4045;color:#F4EFE8}
 .tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .tabs a.on{color:#fff}
 .tabs a.on svg{color:var(--brand)}
+
+/* ---------- 14. opening animation ---------- */
+.splash{position:fixed;inset:0;z-index:999;background:radial-gradient(120% 80% at 50% 45%,#211a1e 0%,var(--ink) 55%,#070607 100%);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;transition:opacity .5s ease}
+.splash.out{opacity:0;pointer-events:none}
+.sp-logo{position:relative;width:min(46vw,190px);height:auto;opacity:0;filter:blur(6px);transform:scale(.94);letter-spacing:4px;animation:spLogo .9s cubic-bezier(.2,.7,.2,1) .05s forwards,spLogoOut .5s ease-in 1.55s forwards}
+.sp-line{position:absolute;top:calc(50% + 26px);left:50%;width:0;height:1px;background:linear-gradient(90deg,transparent,var(--brand),transparent);transform:translateX(-50%);animation:spLine .8s ease-out .45s forwards,spLogoOut .4s ease-in 1.55s forwards}
+.sp-ring{position:absolute;width:min(86vw,360px);height:auto;aspect-ratio:1;max-width:100%}
+.sp-ring circle{fill:#2c2529;animation:spLed .25s ease-out forwards,spLogoOut .5s ease-in 1.7s forwards}
+.sp-bloom{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:radial-gradient(circle,#ff7a6f 0%,#e0342b 35%,rgba(176,33,29,.55) 60%,transparent 72%);opacity:0;transform:scale(0);animation:spBloom 1s cubic-bezier(.3,.6,.2,1) 1.35s forwards}
+@keyframes spLogo{to{opacity:1;filter:blur(0);transform:scale(1)}}
+@keyframes spLogoOut{to{opacity:0;transform:scale(1.04)}}
+@keyframes spLine{to{width:min(40vw,160px)}}
+@keyframes spLed{to{fill:#ff4a3f;filter:drop-shadow(0 0 5px #e0342b)}}
+@keyframes spBloom{0%{opacity:0;transform:scale(0)}35%{opacity:1}100%{opacity:0;transform:scale(40)}}
+@media (prefers-reduced-motion:reduce){.sp-logo{animation:none;opacity:1;filter:none;transform:none}.sp-line,.sp-ring,.sp-bloom{display:none}}
