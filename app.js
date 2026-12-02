@@ -1,0 +1,536 @@
+/* Cremaxa companion app v1 (PWA, local-first: all data stays on the phone). */
+(function () {
+  'use strict';
+
+  // ---------- config ----------
+  var CFG = {
+    shop: 'https://cremaxa.com',
+    product: 'https://cremaxa.com/products/red-light-therapy-mask',
+    utm: 'utm_source=cremaxa-app&utm_medium=app',
+    support: 'hello@cremaxa.com',
+    // Registration sends name + email to Klaviyo (list R9E2YT) only when this is true
+    // and the customer ticks the consent box. Off until David approves going live.
+    klaviyoEnabled: false,
+    klaviyoCompany: 'W5wTDV',
+    klaviyoList: 'R9E2YT'
+  };
+  var COLOURS = [
+    { id: 'red', name: 'Red', c: '#e0342b' },
+    { id: 'blue', name: 'Blue', c: '#2f6df0' },
+    { id: 'other', name: 'Another colour', c: '#b9a6ff' },
+    { id: 'cycle', name: 'Auto cycle', c: 'conic-gradient(#e0342b,#f2c230,#3ac06b,#2f6df0,#9b51e0,#e0342b)' }
+  ];
+  var DAY = ['M', 'T', 'W', 'T', 'F', 'S', 'S']; // Monday first
+  var KEY = 'cremaxa-app-v1';
+
+  // ---------- state ----------
+  var S = load();
+  function blank() {
+    return { v: 1, onboarded: false, name: '', mode: 'nophoto', safety: {}, safetyFlag: false,
+      days: [0, 2, 4], minutes: 10, colour: 'red', sessions: [], checkins: [], notes: [],
+      registered: null, created: new Date().toISOString() };
+  }
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch (e) {}
+    return blank();
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  // ---------- helpers ----------
+  var $app = document.getElementById('app');
+  var $tabs = document.getElementById('tabs');
+  function h(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function dkey(d) { d = new Date(d); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function dow(d) { return (new Date(d).getDay() + 6) % 7; } // 0 = Monday
+  function startOfWeek(d) { d = new Date(d); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - dow(d)); return d; }
+  function fmtDate(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+  function toast(msg) {
+    var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+    document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
+  }
+  function link(path, content) { return CFG.shop + path + (path.indexOf('?') > -1 ? '&' : '?') + CFG.utm + (content ? '&utm_content=' + content : ''); }
+  function top(right) {
+    return '<div class="top"><img src="icons/logo.png" alt="Cremaxa">' + (right || '') + '</div>';
+  }
+
+  // ---------- stats ----------
+  function sessionDays() { var m = {}; S.sessions.forEach(function (s) { m[dkey(s.t)] = (m[dkey(s.t)] || 0) + 1; }); return m; }
+  function totalMinutes() { return S.sessions.reduce(function (a, s) { return a + (s.min || 0); }, 0); }
+  function weekCount(weekStart) {
+    var end = new Date(weekStart); end.setDate(end.getDate() + 7);
+    var days = {};
+    S.sessions.forEach(function (s) { var t = new Date(s.t); if (t >= weekStart && t < end) days[dkey(t)] = 1; });
+    return Object.keys(days).length;
+  }
+  function target() { return Math.max(1, S.days.length); }
+  function weekStreak() {
+    // consecutive weeks meeting the plan; the current week counts once met, and does not break the streak while in progress
+    var n = 0, w = startOfWeek(new Date());
+    if (weekCount(w) >= target()) n++;
+    w.setDate(w.getDate() - 7);
+    for (var i = 0; i < 104; i++) { if (weekCount(w) >= target()) { n++; w.setDate(w.getDate() - 7); } else break; }
+    return n;
+  }
+  function weeksSinceStart() {
+    if (!S.sessions.length) return 0;
+    var first = S.sessions.reduce(function (a, s) { return s.t < a ? s.t : a; }, S.sessions[0].t);
+    return Math.floor((Date.now() - new Date(first)) / 604800000);
+  }
+  function doneToday() { return !!sessionDays()[dkey(new Date())]; }
+  function plannedToday() { return S.days.indexOf(dow(new Date())) > -1; }
+  function nextPlanned() {
+    for (var i = 1; i <= 7; i++) { var d = new Date(); d.setDate(d.getDate() + i); if (S.days.indexOf(dow(d)) > -1) return d; }
+    return null;
+  }
+  function checkinDue() {
+    if (!S.checkins.length) return S.sessions.length >= 1;
+    var last = new Date(S.checkins[S.checkins.length - 1].t);
+    return Date.now() - last > 6 * 86400000;
+  }
+
+  // ---------- router ----------
+  var timerState = null;
+  function route() {
+    if (timerState && location.hash !== '#session') stopTimer(true);
+    var r = (location.hash || '#home').slice(1);
+    if (!S.onboarded) r = 'onboard';
+    document.body.classList.toggle('sess', r === 'session');
+    var showTabs = ['home', 'progress', 'learn', 'shop', 'settings'].indexOf(r) > -1;
+    $tabs.hidden = !showTabs; document.body.classList.toggle('no-tabs', !showTabs);
+    [].forEach.call($tabs.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.dataset.tab === r); });
+    (VIEWS[r] || VIEWS.home)();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+  function go(h) { if (location.hash === h) route(); else location.hash = h; }
+
+  // ---------- onboarding ----------
+  var ob = { step: 0 };
+  var SAFETY = [
+    { id: 'pregnant', q: 'Are you pregnant or breastfeeding?' },
+    { id: 'epilepsy', q: 'Do you have epilepsy, or are you sensitive to flashing or bright light?' },
+    { id: 'meds', q: 'Are you taking medicine or using skincare that makes skin sensitive to light (for example isotretinoin or some antibiotics)?' },
+    { id: 'eyes', q: 'Do you have an eye condition?' },
+    { id: 'skin', q: 'Are you being treated by a doctor for a skin condition, or do you have broken or irritated skin on your face?' }
+  ];
+  var VIEWS = {};
+  VIEWS.onboard = function () {
+    var steps = '<div class="steps">' + [0, 1, 2, 3, 4].map(function (i) { return '<i class="' + (i <= ob.step ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+    var body = '';
+    if (ob.step === 0) {
+      body = '<div class="kicker">Welcome</div><h1>Your Cremaxa routine starts here</h1>' +
+        '<p class="lead">Guided sessions, gentle reminders and a private place to follow how your skin feels. Free with your mask.</p>' +
+        '<div class="spacer"></div><label class="field"><span>What should we call you? (optional)</span><input id="nm" autocomplete="given-name" value="' + h(S.name) + '" placeholder="First name"></label>' +
+        '<div class="card"><div class="row"><b>Private by default.</b></div><p class="muted">Everything you add stays on this phone. Nothing is shared unless you choose to register your mask.</p></div>' +
+        '<button class="btn" id="next">Get started</button>';
+    } else if (ob.step === 1) {
+      body = '<div class="kicker">Before your first session</div><h1>A few quick safety questions</h1><p class="muted">So we can let you know if it is worth checking with your GP first.</p><div class="spacer"></div>' +
+        SAFETY.map(function (q) {
+          var v = S.safety[q.id];
+          return '<div class="card"><h3>' + q.q + '</h3><div class="yn" data-q="' + q.id + '"><button class="' + (v === false ? 'on' : '') + '" data-v="0">No</button><button class="' + (v === true ? 'on' : '') + '" data-v="1">Yes</button></div></div>';
+        }).join('') +
+        '<div id="sf"></div><button class="btn" id="next" ' + (SAFETY.every(function (q) { return typeof S.safety[q.id] === 'boolean'; }) ? '' : 'disabled') + '>Continue</button>';
+    } else if (ob.step === 2) {
+      body = '<div class="kicker">Tracking</div><h1>How would you like to follow your progress?</h1><p class="muted">You can change this at any time in Me.</p><div class="spacer"></div>' +
+        choice('nophoto', 'Photo-free', 'A 30-second weekly skin check-in, notes and a session calendar. The camera is never used.') +
+        choice('photo', 'Photo diary', 'Everything in photo-free, plus private selfies in the same light each time. Photos stay on this phone.') +
+        '<button class="btn" id="next">Continue</button>';
+    } else if (ob.step === 3) {
+      body = '<div class="kicker">Your plan</div><h1>Which days suit you?</h1><p class="muted">Most people aim for 3 to 5 sessions a week.</p><div class="spacer"></div>' +
+        '<div class="days" id="days">' + DAY.map(function (d, i) { return '<button data-d="' + i + '" class="' + (S.days.indexOf(i) > -1 ? 'on' : '') + '" aria-label="' + ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][i] + '">' + d + '</button>'; }).join('') + '</div>' +
+        '<h2>Session length</h2><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
+        '<p class="small" style="margin-top:8px">The mask guide recommends 10 to 15 minutes.</p><div class="spacer"></div>' +
+        '<button class="btn" id="next" ' + (S.days.length ? '' : 'disabled') + '>Continue</button>';
+    } else {
+      body = '<div class="kicker">Optional</div><h1>Register your mask</h1><p class="muted">Get care tips, warranty support and member offers by email. You can skip this.</p><div class="spacer"></div>' +
+        '<label class="field"><span>Email</span><input id="em" type="email" autocomplete="email" placeholder="you@example.com"></label>' +
+        '<label class="field"><span>Order number (optional)</span><input id="on" inputmode="numeric" placeholder="#1012"></label>' +
+        '<label class="check"><input type="checkbox" id="cons"> I agree to receive emails from Cremaxa. I can unsubscribe at any time.</label><div class="spacer"></div>' +
+        '<button class="btn" id="reg">Register and finish</button><div class="spacer"></div><button class="btn ghost" id="skip">Skip for now</button>';
+    }
+    $app.innerHTML = top() + steps + body;
+    bindOnboard();
+  };
+  function choice(v, t, d) { return '<button class="choice ' + (S.mode === v ? 'on' : '') + '" data-mode="' + v + '"><span class="dot"></span><span><h3>' + t + '</h3><span class="muted">' + d + '</span></span></button>'; }
+  function bindOnboard() {
+    var next = document.getElementById('next');
+    if (ob.step === 0) next.onclick = function () { S.name = document.getElementById('nm').value.trim().slice(0, 40); save(); ob.step = 1; route(); };
+    if (ob.step === 1) {
+      [].forEach.call($app.querySelectorAll('.yn button'), function (b) {
+        b.onclick = function () { S.safety[b.parentNode.dataset.q] = b.dataset.v === '1'; save(); var y = window.scrollY; VIEWS.onboard(); window.scrollTo(0, y); };
+      });
+      var anyYes = SAFETY.some(function (q) { return S.safety[q.id] === true; });
+      if (anyYes) document.getElementById('sf').innerHTML = '<div class="warn"><b>Please check with your GP or pharmacist before using the mask.</b> One or more of your answers means LED light may not suit you right now. You can still explore the app.</div><div class="spacer"></div>';
+      next.onclick = function () { S.safetyFlag = anyYes; save(); ob.step = 2; route(); };
+    }
+    if (ob.step === 2) {
+      [].forEach.call($app.querySelectorAll('.choice'), function (b) { b.onclick = function () { S.mode = b.dataset.mode; save(); VIEWS.onboard(); }; });
+      next.onclick = function () { ob.step = 3; route(); };
+    }
+    if (ob.step === 3) {
+      [].forEach.call($app.querySelectorAll('#days button'), function (b) {
+        b.onclick = function () { var d = +b.dataset.d, i = S.days.indexOf(d); if (i > -1) S.days.splice(i, 1); else S.days.push(d); S.days.sort(); save(); VIEWS.onboard(); };
+      });
+      [].forEach.call($app.querySelectorAll('#len button'), function (b) { b.onclick = function () { S.minutes = +b.dataset.m; save(); VIEWS.onboard(); }; });
+      next.onclick = function () { ob.step = 4; route(); };
+    }
+    if (ob.step === 4) {
+      document.getElementById('skip').onclick = finishOnboard;
+      document.getElementById('reg').onclick = function () {
+        var em = document.getElementById('em').value.trim(), on = document.getElementById('on').value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return toast('Please enter a valid email');
+        if (!document.getElementById('cons').checked) return toast('Please tick the box to agree to emails');
+        register(em, on).then(finishOnboard);
+      };
+    }
+  }
+  function finishOnboard() { S.onboarded = true; save(); go('#home'); toast('You are all set' + (S.name ? ', ' + S.name : '') + '!'); }
+  function register(email, order) {
+    S.registered = { email: email, order: order, t: new Date().toISOString(), sent: false }; save();
+    if (!CFG.klaviyoEnabled) return Promise.resolve();
+    var body = { data: { type: 'subscription', attributes: { custom_source: 'Cremaxa app', profile: { data: { type: 'profile', attributes: {
+      email: email, first_name: S.name || undefined, properties: { app_registered: true, order_number: order || undefined } } } } },
+      relationships: { list: { data: { type: 'list', id: CFG.klaviyoList } } } } };
+    return fetch('https://a.klaviyo.com/client/subscriptions/?company_id=' + CFG.klaviyoCompany, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', revision: '2024-10-15' }, body: JSON.stringify(body)
+    }).then(function (r) { S.registered.sent = r.ok; save(); }).catch(function () {});
+  }
+
+  // ---------- home ----------
+  VIEWS.home = function () {
+    var hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    var wk = weekCount(startOfWeek(new Date())), np = nextPlanned();
+    var status;
+    if (doneToday()) status = '<div class="kicker" style="color:#9fd6a9">Done today</div><h1 style="color:#fff">Lovely work' + (S.name ? ', ' + h(S.name) : '') + '.</h1><p class="muted">Your next planned session is ' + (np ? np.toLocaleDateString('en-GB', { weekday: 'long' }) : 'not set') + '.</p>';
+    else if (plannedToday()) status = '<div class="kicker">Planned for today</div><h1 style="color:#fff">Time for your ' + S.minutes + '-minute glow</h1><p class="muted">Lie back, eyes closed. We will time it for you.</p>';
+    else status = '<div class="kicker">Rest day</div><h1 style="color:#fff">Nothing planned today</h1><p class="muted">Fancy an extra session? Go for it.</p>';
+    $app.innerHTML = top('<span class="pill">' + greet + (S.name ? ', ' + h(S.name) : '') + '</span>') +
+      (S.safetyFlag ? '<div class="warn" style="margin-bottom:12px">Reminder: please check with your GP before using the mask. <a class="link" href="#settings">Review answers</a></div>' : '') +
+      '<div class="card dark">' + status + '<div class="spacer"></div><button class="btn" id="start">' + (doneToday() ? 'Start another session' : 'Start session') + '</button></div>' +
+      '<div class="grid3"><div class="stat"><b>' + wk + '/' + target() + '</b><span>this week</span></div><div class="stat"><b>' + weekStreak() + '</b><span>week streak</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>total minutes</span></div></div>' +
+      (checkinDue() ? '<div class="card" style="margin-top:12px"><div class="kicker">30 seconds</div><h3 style="margin:4px 0 6px">Weekly skin check-in</h3><p class="muted">Rate how your skin looks and feels this week.</p><div class="spacer"></div><a class="btn dark" href="#checkin">Do my check-in</a></div>' : '') +
+      '<h2>This week</h2>' + weekStrip() +
+      '<div class="card" style="margin-top:14px"><h3>Quick tips</h3><ul class="list"><li>Cleanse and pat dry first. No make-up or sunscreen.</li><li>Hold the forehead button 3 to 5 seconds to switch on, then tap to change colour.</li><li>Wipe the inside with a soft dry cloth afterwards.</li></ul></div>';
+    document.getElementById('start').onclick = function () { go('#prep'); };
+  };
+  function weekStrip() {
+    var w = startOfWeek(new Date()), days = sessionDays(), out = '<div class="cal">';
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(w); d.setDate(d.getDate() + i);
+      var past = dkey(d) < dkey(new Date());
+      var cls = 'd' + (days[dkey(d)] ? ' done' : '') + (S.days.indexOf(i) > -1 && !past && !days[dkey(d)] ? ' plan' : '') + (past && !days[dkey(d)] ? ' past' : '') + (dkey(d) === dkey(new Date()) ? ' today' : '');
+      out += '<div><div class="h">' + DAY[i] + '</div><div class="' + cls + '">' + (days[dkey(d)] ? '✓' : d.getDate()) + '</div></div>';
+    }
+    return out + '</div>';
+  }
+
+  // ---------- session prep ----------
+  VIEWS.prep = function () {
+    $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
+      '<div class="kicker">Before you start</div><h1>Get ready</h1>' +
+      '<div class="card stack">' +
+      prepItem('Cleanse your face and pat it dry') +
+      prepItem('Remove make-up and sunscreen') +
+      prepItem('Optional: a gentle serum or sheet mask') +
+      prepItem('Mask charged (green light when full)') + '</div>' +
+      '<h2>Which colour will you use?</h2><div class="swatches">' + COLOURS.map(function (c) {
+        return '<button class="sw ' + (S.colour === c.id ? 'on' : '') + '" data-c="' + c.id + '"><i style="--c:' + c.c + ';background:' + c.c + '"></i>' + c.name + '</button>';
+      }).join('') + '</div>' +
+      '<p class="small" style="margin-top:8px">Tap the forehead button to move to the next colour. The 8th tap starts auto cycle.</p>' +
+      '<h2>How long?</h2><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
+      '<div class="spacer"></div><button class="btn" id="go">Mask on, start timer</button>';
+    [].forEach.call($app.querySelectorAll('.sw'), function (b) { b.onclick = function () { S.colour = b.dataset.c; save(); VIEWS.prep(); }; });
+    [].forEach.call($app.querySelectorAll('#len button'), function (b) { b.onclick = function () { S.minutes = +b.dataset.m; save(); VIEWS.prep(); }; });
+    [].forEach.call($app.querySelectorAll('.prep'), function (l) { l.onclick = function () { l.classList.toggle('on'); }; });
+    document.getElementById('go').onclick = function () { initAudio(); go('#session'); };
+  };
+  function prepItem(t) { return '<label class="check prep"><input type="checkbox"> ' + t + '</label>'; }
+
+  // ---------- timer ----------
+  var audioCtx = null, wakeLock = null;
+  function initAudio() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {} }
+  function chime() {
+    if (!audioCtx) return;
+    [660, 880, 990].forEach(function (f, i) {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.35;
+      o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 1);
+    });
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+  function lockScreen() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {}); } catch (e) {} }
+  VIEWS.session = function () {
+    var col = COLOURS.filter(function (c) { return c.id === S.colour; })[0] || COLOURS[0];
+    var ringCol = col.id === 'cycle' ? '#e0342b' : col.c;
+    var total = S.minutes * 60, R = 140, C = 2 * Math.PI * R;
+    timerState = { end: Date.now() + total * 1000, total: total, paused: false, left: total, colour: col.id };
+    $app.innerHTML = '<div class="top"><img src="icons/logo-dark.png" alt="Cremaxa"><button class="link" id="x" style="color:#cfc6bd">End</button></div>' +
+      '<div class="timer"><div class="ring" style="--c:' + ringCol + '"><svg viewBox="0 0 300 300"><circle class="bg" cx="150" cy="150" r="' + R + '"/><circle class="fg" id="fg" cx="150" cy="150" r="' + R + '" stroke-dasharray="' + C + '" stroke-dashoffset="0"/></svg>' +
+      '<div class="t"><b id="tm">' + mmss(total) + '</b><span>' + col.name + ' · eyes closed</span></div></div></div>' +
+      '<p class="muted" style="text-align:center;margin:10px 0 18px" id="msg">Relax and breathe slowly. We will chime when you are done.</p>' +
+      '<div class="row"><button class="btn ghost" id="pause" style="border-color:#5b5156;color:#F4EFE8">Pause</button><button class="btn" id="done">Finish now</button></div>';
+    lockScreen();
+    var fg = document.getElementById('fg'), tm = document.getElementById('tm');
+    function tick() {
+      if (!timerState) return;
+      if (!timerState.paused) {
+        var left = Math.max(0, Math.round((timerState.end - Date.now()) / 1000));
+        timerState.left = left;
+        tm.textContent = mmss(left);
+        fg.style.strokeDashoffset = (C * (1 - left / total)).toFixed(1);
+        if (left <= 0) { chime(); return complete(total); }
+      }
+      timerState.raf = setTimeout(tick, 250);
+    }
+    tick();
+    document.getElementById('pause').onclick = function () {
+      if (!timerState) return;
+      timerState.paused = !timerState.paused;
+      if (!timerState.paused) timerState.end = Date.now() + timerState.left * 1000;
+      this.textContent = timerState.paused ? 'Resume' : 'Pause';
+      document.getElementById('msg').textContent = timerState.paused ? 'Paused. Switch the mask off if you are taking a break.' : 'Relax and breathe slowly. We will chime when you are done.';
+    };
+    document.getElementById('done').onclick = function () { complete(total - timerState.left); };
+    document.getElementById('x').onclick = function () { stopTimer(true); go('#home'); };
+  };
+  function mmss(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function stopTimer(discard) {
+    if (timerState) clearTimeout(timerState.raf);
+    timerState = null;
+    try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
+  }
+  function complete(secs) {
+    var colour = timerState ? timerState.colour : S.colour;
+    stopTimer();
+    var min = Math.round(secs / 60);
+    if (min >= 1) { S.sessions.push({ t: new Date().toISOString(), min: min, colour: colour }); save(); }
+    lastDone = min; go('#done');
+  }
+  var lastDone = 0;
+
+  // ---------- done ----------
+  VIEWS.done = function () {
+    var n = S.sessions.length, ws = weeksSinceStart();
+    var mile = [2, 4, 8].filter(function (w) { return ws >= w; }).pop();
+    $app.innerHTML = top() +
+      (lastDone >= 1 ? '<div class="kicker">Session saved</div><h1>' + lastDone + ' minutes done' + (S.name ? ', ' + h(S.name) : '') + '</h1>' +
+        '<p class="lead">That is session ' + n + '. Switch the mask off, moisturise, and wipe the inside with a soft dry cloth.</p>'
+        : '<div class="kicker">Not saved</div><h1>Session under a minute</h1><p class="lead">Short sessions are not counted. Try again when you are ready.</p>') +
+      '<div class="spacer"></div><div class="grid3"><div class="stat"><b>' + weekCount(startOfWeek(new Date())) + '/' + target() + '</b><span>this week</span></div><div class="stat"><b>' + weekStreak() + '</b><span>week streak</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>total minutes</span></div></div>' +
+      (mile ? '<div class="ok" style="margin-top:12px">Milestone: ' + mile + ' weeks with Cremaxa. See your recap in Progress.</div>' : '') +
+      '<h2>Anything to remember?</h2><label class="field"><textarea id="note" placeholder="How did your skin feel? Which serum did you use?"></textarea></label>' +
+      '<button class="btn" id="save">Save note and close</button><div class="spacer"></div><a class="btn ghost" href="#home">Close</a>';
+    document.getElementById('save').onclick = function () {
+      var t = document.getElementById('note').value.trim();
+      if (t) { S.notes.push({ t: new Date().toISOString(), text: t.slice(0, 2000) }); save(); toast('Note saved'); }
+      go(checkinDue() ? '#checkin' : '#home');
+    };
+  };
+
+  // ---------- check-in ----------
+  var CHECK = [
+    { id: 'radiance', q: 'Radiance', lo: 'Dull', hi: 'Glowing', col: '#c9973f' },
+    { id: 'smooth', q: 'Smoothness', lo: 'Rough', hi: 'Smooth', col: '#B0211D' },
+    { id: 'comfort', q: 'Comfort', lo: 'Tight or irritated', hi: 'Comfortable', col: '#3b6e8f' },
+    { id: 'confidence', q: 'How you feel about your skin', lo: 'Not great', hi: 'Really good', col: '#1e7a34' }
+  ];
+  var ci = {};
+  VIEWS.checkin = function () {
+    $app.innerHTML = top('<a class="link" href="#home">Later</a>') +
+      '<div class="kicker">Weekly check-in</div><h1>How is your skin this week?</h1><p class="muted">Your own impressions, 1 to 5. Only you can see these.</p><div class="spacer"></div>' +
+      CHECK.map(function (c) {
+        return '<div class="card"><h3>' + c.q + '</h3><div class="rate" data-k="' + c.id + '">' + [1, 2, 3, 4, 5].map(function (n) { return '<button class="' + (ci[c.id] === n ? 'on' : '') + '" data-n="' + n + '">' + n + '</button>'; }).join('') +
+          '</div><div class="rate-labels"><span>' + c.lo + '</span><span>' + c.hi + '</span></div></div>';
+      }).join('') +
+      '<button class="btn" id="save" ' + (CHECK.every(function (c) { return ci[c.id]; }) ? '' : 'disabled') + '>Save check-in</button>';
+    [].forEach.call($app.querySelectorAll('.rate button'), function (b) {
+      b.onclick = function () { ci[b.parentNode.dataset.k] = +b.dataset.n; var y = window.scrollY; VIEWS.checkin(); window.scrollTo(0, y); };
+    });
+    document.getElementById('save').onclick = function () {
+      var rec = { t: new Date().toISOString() }; CHECK.forEach(function (c) { rec[c.id] = ci[c.id]; });
+      S.checkins.push(rec); save(); ci = {}; toast('Check-in saved'); go('#progress');
+    };
+  };
+
+  // ---------- progress ----------
+  VIEWS.progress = function () {
+    var ws = weeksSinceStart();
+    $app.innerHTML = top('<span class="pill">' + (S.mode === 'photo' ? 'Photo diary' : 'Photo-free') + '</span>') +
+      '<div class="kicker">Your progress</div><h1>Consistency is everything</h1>' +
+      '<div class="grid3"><div class="stat"><b>' + S.sessions.length + '</b><span>sessions</span></div><div class="stat"><b>' + weekStreak() + '</b><span>week streak</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>minutes</span></div></div>' +
+      '<h2>Milestones</h2><div class="badges">' + [2, 4, 8].map(function (w) { return '<div class="badge ' + (ws >= w ? 'got' : '') + '"><b>' + w + '</b>weeks</div>'; }).join('') + '</div>' +
+      (ws >= 4 ? recap(ws) : '') +
+      '<h2>' + new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) + '</h2>' + monthCal() +
+      '<h2>Skin check-ins</h2>' + chart() +
+      '<div class="spacer"></div><a class="btn dark" href="#checkin">New check-in</a>' +
+      (S.mode === 'photo' ? '<h2>Photo diary</h2><div id="ph"><p class="muted">Loading…</p></div>' : '') +
+      '<h2>Notes</h2>' + notesList() +
+      '<div class="spacer"></div><a class="btn ghost" href="#note">Add a note</a>';
+    if (S.mode === 'photo') renderPhotos();
+  };
+  function monthCal() {
+    var now = new Date(), first = new Date(now.getFullYear(), now.getMonth(), 1), days = sessionDays();
+    var n = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), out = '<div class="cal">' + DAY.map(function (d) { return '<div class="h">' + d + '</div>'; }).join('');
+    for (var b = 0; b < dow(first); b++) out += '<div class="d blank"></div>';
+    for (var i = 1; i <= n; i++) {
+      var d = new Date(now.getFullYear(), now.getMonth(), i), k = dkey(d);
+      var past = k < dkey(now), planned = S.days.indexOf(dow(d)) > -1;
+      out += '<div class="d' + (days[k] ? ' done' : '') + (planned && !past ? ' plan' : '') + (past && !days[k] ? ' past' : '') + (k === dkey(now) ? ' today' : '') + '">' + i + '</div>';
+    }
+    return out + '</div>' + calKey();
+  }
+  function calKey() { return '<div class="cal-key"><span><i style="background:var(--ink)"></i>Session done</span><span><i style="background:var(--gold)"></i>Planned day</span><span><i style="background:#fff;outline:2px solid var(--gold)"></i>Today</span></div>'; }
+  function chart() {
+    var list = S.checkins.slice(-12);
+    if (list.length < 2) return '<div class="card"><p class="muted">' + (list.length ? 'One check-in so far. Your trend lines appear after the second week.' : 'Do your first weekly check-in to start seeing your own trend lines.') + '</p></div>';
+    var W = 320, H = 150, px = 24, py = 14;
+    var x = function (i) { return px + i * (W - px * 2) / (list.length - 1); }, y = function (v) { return H - py - (v - 1) * (H - py * 2) / 4; };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Check-in trends">';
+    [1, 2, 3, 4, 5].forEach(function (v) { svg += '<line x1="' + px + '" x2="' + (W - px) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#ece4da"/><text x="4" y="' + (y(v) + 4) + '" font-size="10" fill="#8a817a">' + v + '</text>'; });
+    CHECK.forEach(function (c) {
+      svg += '<polyline fill="none" stroke="' + c.col + '" stroke-width="2.2" stroke-linejoin="round" points="' + list.map(function (r, i) { return x(i) + ',' + y(r[c.id]); }).join(' ') + '"/>';
+      list.forEach(function (r, i) { svg += '<circle cx="' + x(i) + '" cy="' + y(r[c.id]) + '" r="2.8" fill="' + c.col + '"/>'; });
+    });
+    svg += '<text x="' + px + '" y="' + (H - 1) + '" font-size="10" fill="#8a817a">' + fmtDate(list[0].t) + '</text><text x="' + (W - px) + '" y="' + (H - 1) + '" font-size="10" fill="#8a817a" text-anchor="end">' + fmtDate(list[list.length - 1].t) + '</text></svg>';
+    return '<div class="card chart">' + svg + '<div class="legend">' + CHECK.map(function (c) { return '<span><i style="background:' + c.col + '"></i>' + c.q.replace('How you feel about your skin', 'Feeling') + '</span>'; }).join('') + '</div>' +
+      '<p class="small" style="margin-top:8px">These are your own impressions, not measurements.</p></div>';
+  }
+  function recap(ws) {
+    var first = S.checkins[0], last = S.checkins[S.checkins.length - 1];
+    var lines = first && last && first !== last ? CHECK.map(function (c) { return '<li>' + c.q.replace('How you feel about your skin', 'Feeling') + ': ' + first[c.id] + ' → <b>' + last[c.id] + '</b></li>'; }).join('') : '';
+    return '<div class="card" style="margin-top:12px;background:#FCF6EA;border-color:var(--gold)"><div class="kicker">' + (ws >= 12 ? 12 : ws >= 8 ? 8 : 4) + '-week recap</div>' +
+      '<p style="margin-top:6px">' + S.sessions.length + ' sessions · ' + totalMinutes() + ' minutes · ' + S.notes.length + (S.notes.length === 1 ? ' note' : ' notes') + '</p>' +
+      (lines ? '<ul class="list" style="margin-top:6px">' + lines + '</ul>' : '') +
+      '<div class="spacer"></div><button class="btn small dark" id="share" onclick="window.__share()">Share my recap</button></div>';
+  }
+  window.__share = function () {
+    var txt = 'My Cremaxa routine: ' + S.sessions.length + ' sessions, ' + totalMinutes() + ' minutes, ' + weekStreak() + '-week streak.';
+    if (navigator.share) navigator.share({ title: 'My Cremaxa recap', text: txt, url: CFG.shop }).catch(function () {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { toast('Copied to clipboard'); });
+  };
+  function notesList() {
+    if (!S.notes.length) return '<div class="card"><p class="muted">No notes yet. Jot down how your skin feels or which products you used.</p></div>';
+    return '<div class="card"><ul class="list">' + S.notes.slice().reverse().slice(0, 20).map(function (n) {
+      return '<li><div class="small">' + fmtDate(n.t) + '</div>' + h(n.text) + '</li>';
+    }).join('') + '</ul></div>';
+  }
+  VIEWS.note = function () {
+    $app.innerHTML = top('<a class="link" href="#progress">Cancel</a>') + '<div class="kicker">Journal</div><h1>New note</h1>' +
+      '<label class="field"><textarea id="t" style="min-height:180px" placeholder="How does your skin feel? Products used, sleep, water…"></textarea></label><button class="btn" id="s">Save note</button>';
+    document.getElementById('s').onclick = function () { var t = document.getElementById('t').value.trim(); if (!t) return; S.notes.push({ t: new Date().toISOString(), text: t.slice(0, 2000) }); save(); toast('Note saved'); go('#progress'); };
+  };
+
+  // ---------- photo diary (IndexedDB, on-device only) ----------
+  function db() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open('cremaxa-photos', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('p', { keyPath: 't' }); };
+      r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
+    });
+  }
+  function photoAll() { return db().then(function (d) { return new Promise(function (res) { var q = d.transaction('p').objectStore('p').getAll(); q.onsuccess = function () { res(q.result || []); }; q.onerror = function () { res([]); }; }); }).catch(function () { return []; }); }
+  function photoAdd(blob) { return db().then(function (d) { return new Promise(function (res) { var tx = d.transaction('p', 'readwrite'); tx.objectStore('p').put({ t: new Date().toISOString(), blob: blob }); tx.oncomplete = res; }); }); }
+  function photoClear() { return db().then(function (d) { return new Promise(function (res) { var tx = d.transaction('p', 'readwrite'); tx.objectStore('p').clear(); tx.oncomplete = res; }); }).catch(function () {}); }
+  function shrink(file) {
+    return new Promise(function (res) {
+      var img = new Image(); img.onload = function () {
+        var s = Math.min(1, 1080 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { URL.revokeObjectURL(img.src); res(b); }, 'image/jpeg', 0.85);
+      }; img.onerror = function () { res(file); }; img.src = URL.createObjectURL(file);
+    });
+  }
+  function renderPhotos() {
+    photoAll().then(function (ps) {
+      var el = document.getElementById('ph'); if (!el) return;
+      var url = function (p) { return URL.createObjectURL(p.blob); };
+      var html = '<div class="card"><p class="muted">Tip: same spot, same light, face the window, no make-up, hair back.</p><div class="spacer"></div>' +
+        '<label class="btn dark" style="cursor:pointer">Add today\'s photo<input type="file" accept="image/*" capture="user" id="cam" hidden></label></div>';
+      if (ps.length >= 2) html += '<div class="compare"><figure><img src="' + url(ps[0]) + '" alt="First photo"><figcaption>' + fmtDate(ps[0].t) + '</figcaption></figure><figure><img src="' + url(ps[ps.length - 1]) + '" alt="Latest photo"><figcaption>' + fmtDate(ps[ps.length - 1].t) + '</figcaption></figure></div><div class="spacer"></div>';
+      if (ps.length) html += '<div class="photos">' + ps.slice().reverse().map(function (p) { return '<img src="' + url(p) + '" alt="Photo ' + fmtDate(p.t) + '">'; }).join('') + '</div>';
+      html += '<p class="small" style="margin-top:8px">Photos are stored only on this phone and are never uploaded.</p>';
+      el.innerHTML = html;
+      document.getElementById('cam').onchange = function (e) { var f = e.target.files[0]; if (!f) return; shrink(f).then(photoAdd).then(function () { toast('Photo saved privately'); renderPhotos(); }); };
+    });
+  }
+
+  // ---------- learn ----------
+  VIEWS.learn = function () {
+    $app.innerHTML = top() + '<div class="kicker">Learn</div><h1>Using your Cremaxa mask</h1>' +
+      '<img class="hero-img" src="https://cremaxa.com/cdn/shop/t/5/assets/em-xmas-hero.jpg" alt="Woman relaxing with the Cremaxa mask" loading="lazy">' +
+      acc('How to use it', '<ol><li>Cleanse, pat dry, remove make-up and sunscreen.</li><li>Optional: apply a gentle serum or a sheet mask.</li><li>Put the mask on and tighten the side straps at your ears.</li><li>Hold the forehead button 3 to 5 seconds to switch on.</li><li>Tap to choose a colour. The 8th tap starts auto cycle.</li><li>Lie back, eyes closed, for 10 to 15 minutes. No reading or TV.</li><li>Switch off, moisturise, wipe the mask.</li></ol>', true) +
+      acc('How often?', '<p>3 to 5 times a week works for most people. Keep it steady: a regular routine matters more than long sessions. Do not go beyond 15 minutes per session.</p>') +
+      acc('Charging', '<ul><li>Charge with the USB cable and a compatible charger.</li><li>The light is red while charging and green when full.</li><li>Do not charge it wet, near heat, or while wearing it.</li><li>Stop using it if the battery looks swollen or feels hot.</li></ul>') +
+      acc('Cleaning and storage', '<ul><li>Wipe the inside after each use with a soft dry cloth.</li><li>Do not rinse it or put it in water.</li><li>Store it in its box, away from direct sun.</li></ul>') +
+      acc('Safety', '<ul><li>Keep your eyes closed during a session.</li><li>Do not use on broken or irritated skin.</li><li>Check with your GP first if you are pregnant, have epilepsy or light sensitivity, take medicine that makes skin sensitive to light, or have an eye condition.</li><li>Stop if you feel discomfort.</li><li>This is a cosmetic device. Results vary from person to person.</li></ul>') +
+      acc('Need help?', '<p>Email <b>' + CFG.support + '</b> or reply to any Cremaxa email. A real person answers within one working day.</p><p style="margin-top:8px"><a class="link" href="' + link('/apps/track123', 'track') + '" target="_blank" rel="noopener">Track my order</a> · <a class="link" href="' + link('/pages/faq', 'faq') + '" target="_blank" rel="noopener">All FAQs</a></p>') +
+      '<div class="spacer"></div><p class="small">How-to videos are coming soon.</p>';
+  };
+  function acc(t, b, open) { return '<details class="acc"' + (open ? ' open' : '') + '><summary>' + t + '</summary><div>' + b + '</div></details>'; }
+
+  // ---------- shop ----------
+  VIEWS.shop = function () {
+    $app.innerHTML = top() + '<div class="kicker">Shop</div><h1>Gift one, or add to your routine</h1>' +
+      '<div class="card"><img class="hero-img" style="margin-top:0" src="https://cremaxa.com/cdn/shop/t/5/assets/em-xmas-gift.jpg" alt="Cremaxa mask in its gift box" loading="lazy">' +
+      '<h3>Cremaxa LED face mask</h3><p class="muted">Seven colours, cordless, ready to wrap. Free UK delivery and 30-day returns.</p><div class="spacer"></div>' +
+      '<a class="btn" href="' + link('/products/red-light-therapy-mask', 'shop-mask') + '" target="_blank" rel="noopener">Shop the mask</a></div>' +
+      '<div class="card"><h3>Questions about an order?</h3><p class="muted">Track your parcel or contact us.</p><div class="spacer"></div><a class="btn ghost" href="' + link('/apps/track123', 'shop-track') + '" target="_blank" rel="noopener">Track my order</a></div>' +
+      '<p class="small">Serums, wipes and cases are coming soon.</p>';
+  };
+
+  // ---------- settings ----------
+  VIEWS.settings = function () {
+    $app.innerHTML = top() + '<div class="kicker">Me</div><h1>' + (S.name ? h(S.name) : 'Your settings') + '</h1>' +
+      '<h2>Tracking mode</h2><div class="seg" id="mode"><button data-m="nophoto" class="' + (S.mode === 'nophoto' ? 'on' : '') + '">Photo-free</button><button data-m="photo" class="' + (S.mode === 'photo' ? 'on' : '') + '">Photo diary</button></div>' +
+      '<h2>My plan</h2><div class="days" id="days">' + DAY.map(function (d, i) { return '<button data-d="' + i + '" class="' + (S.days.indexOf(i) > -1 ? 'on' : '') + '">' + d + '</button>'; }).join('') + '</div>' +
+      '<div class="spacer"></div><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
+      '<h2>Reminders</h2><div class="card"><p class="muted">Add your session days to your phone calendar, with an alert at the time you choose.</p><div class="spacer"></div>' +
+      '<div class="row"><label class="field" style="margin:0;flex:1"><span>Time</span><input type="time" id="rt" value="' + (S.remTime || '20:00') + '"></label></div><div class="spacer"></div><button class="btn dark" id="ics">Add to my calendar</button></div>' +
+      '<h2>Mask registration</h2><div class="card">' + (S.registered ? '<p>Registered to <b>' + h(S.registered.email) + '</b>' + (S.registered.order ? ' · order ' + h(S.registered.order) : '') + '</p>' : '<p class="muted">Not registered.</p><div class="spacer"></div><button class="btn small dark" id="reg">Register my mask</button>') + '</div>' +
+      '<h2>Safety answers</h2><div class="card">' + (S.safetyFlag ? '<div class="warn">You answered yes to at least one safety question. Please check with your GP before use.</div><div class="spacer"></div>' : '<p class="muted">No issues flagged.</p><div class="spacer"></div>') + '<button class="btn small ghost" id="saf">Answer again</button></div>' +
+      '<h2>Your data</h2><div class="card"><p class="muted">Your sessions, check-ins, notes and photos are stored only on this phone.</p><div class="spacer"></div>' +
+      '<button class="btn ghost small" id="exp">Download my data</button><div class="spacer"></div><button class="btn small" id="del" style="background:#fff;border:1.5px solid var(--red);color:var(--red);box-shadow:none">Delete everything</button><div id="delc"></div></div>' +
+      '<p class="small" style="margin:18px 0">Cremaxa app v1 · Cosmetic device; results vary. · <a class="link" href="' + link('/policies/privacy-policy', 'privacy') + '" target="_blank" rel="noopener">Privacy</a></p>';
+    [].forEach.call($app.querySelectorAll('#mode button'), function (b) { b.onclick = function () { S.mode = b.dataset.m; save(); VIEWS.settings(); toast(S.mode === 'photo' ? 'Photo diary on' : 'Photo-free mode on'); }; });
+    [].forEach.call($app.querySelectorAll('#days button'), function (b) { b.onclick = function () { var d = +b.dataset.d, i = S.days.indexOf(d); if (i > -1) { if (S.days.length > 1) S.days.splice(i, 1); } else S.days.push(d); S.days.sort(); save(); VIEWS.settings(); }; });
+    [].forEach.call($app.querySelectorAll('#len button'), function (b) { b.onclick = function () { S.minutes = +b.dataset.m; save(); VIEWS.settings(); }; });
+    document.getElementById('ics').onclick = function () { S.remTime = document.getElementById('rt').value || '20:00'; save(); downloadIcs(); };
+    var reg = document.getElementById('reg'); if (reg) reg.onclick = function () { S.onboarded = false; ob.step = 4; save(); route(); };
+    document.getElementById('saf').onclick = function () { S.onboarded = false; ob.step = 1; save(); route(); };
+    document.getElementById('exp').onclick = function () { dl('cremaxa-my-data.json', 'application/json', JSON.stringify(S, null, 2)); };
+    document.getElementById('del').onclick = function () {
+      document.getElementById('delc').innerHTML = '<div class="spacer"></div><div class="warn">This removes all sessions, check-ins, notes and photos from this phone. It cannot be undone.<div class="spacer"></div><div class="row"><button class="btn small dark" id="dy">Yes, delete</button><button class="btn small ghost" id="dn">Cancel</button></div></div>';
+      document.getElementById('dn').onclick = function () { document.getElementById('delc').innerHTML = ''; };
+      document.getElementById('dy').onclick = function () { photoClear().then(function () { S = blank(); save(); ob.step = 0; go('#home'); toast('All data deleted'); }); };
+    };
+  };
+  function dl(name, type, text) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function downloadIcs() {
+    var by = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], t = (S.remTime || '20:00').replace(':', '') + '00', d = new Date();
+    var start = dkey(d).replace(/-/g, '') + 'T' + t;
+    var end = new Date(d); var hm = (S.remTime || '20:00').split(':'); end.setHours(+hm[0], +hm[1] + S.minutes, 0);
+    var endS = dkey(end).replace(/-/g, '') + 'T' + String(end.getHours()).padStart(2, '0') + String(end.getMinutes()).padStart(2, '0') + '00';
+    var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cremaxa//App//EN', 'BEGIN:VEVENT', 'UID:cremaxa-routine-' + Date.now() + '@cremaxa.com',
+      'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z', 'DTSTART:' + start, 'DTEND:' + endS,
+      'RRULE:FREQ=WEEKLY;BYDAY=' + S.days.map(function (i) { return by[i]; }).join(','),
+      'SUMMARY:Cremaxa glow session (' + S.minutes + ' min)', 'DESCRIPTION:Open the Cremaxa app to start your guided session.',
+      'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:Time for your Cremaxa session', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    dl('cremaxa-reminders.ics', 'text/calendar', ics);
+    toast('Open the file to add it to your calendar');
+  }
+
+  // ---------- demo data (?demo) for previews only ----------
+  if (/[?&]demo\b/.test(location.search) && !S.sessions.length) {
+    S.onboarded = true; S.name = 'Sophie'; S.days = [0, 2, 4, 6];
+    for (var i = 40; i >= 1; i--) { var d = new Date(); d.setDate(d.getDate() - i); if ([0, 2, 4, 6].indexOf(dow(d)) > -1 && i !== 12) { d.setHours(20, 10); S.sessions.push({ t: d.toISOString(), min: i % 3 ? 10 : 15, colour: i % 2 ? 'red' : 'blue' }); } }
+    [[3, 3, 4, 3], [3, 3, 4, 3], [4, 3, 4, 4], [4, 4, 5, 4], [4, 4, 5, 5]].forEach(function (r, j) { var d = new Date(); d.setDate(d.getDate() - (5 - j) * 7); S.checkins.push({ t: d.toISOString(), radiance: r[0], smooth: r[1], comfort: r[2], confidence: r[3] }); });
+    S.notes.push({ t: new Date(Date.now() - 3 * 864e5).toISOString(), text: 'Used the hyaluronic serum first, skin felt soft afterwards.' });
+  }
+
+  // ---------- boot ----------
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  route();
+})();
