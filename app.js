@@ -46,7 +46,9 @@
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5V21h16"/>',
     truck: '<path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
-    play: '<path d="M7 4v16l13-8z"/>'
+    play: '<path d="M7 4v16l13-8z"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>'
   };
   function I(n) { return '<svg class="i" viewBox="0 0 24 24">' + (ICON[n] || '') + '</svg>'; }
   function h(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -75,14 +77,25 @@
     return Object.keys(days).length;
   }
   function target() { return Math.max(1, S.days.length); }
-  function weekStreak() {
-    // consecutive weeks meeting the plan; the current week counts once met, and does not break the streak while in progress
-    var n = 0, w = startOfWeek(new Date());
-    if (weekCount(w) >= target()) n++;
-    w.setDate(w.getDate() - 7);
-    for (var i = 0; i < 104; i++) { if (weekCount(w) >= target()) { n++; w.setDate(w.getDate() - 7); } else break; }
-    return n;
+  // Week streak with streak savers (Duolingo-style): everyone starts with 1 saver and earns 1 more
+  // for every 4 weeks that meet the plan (max 2). A missed week uses a saver instead of resetting the streak.
+  // The current week counts once met and never breaks the streak while it is still running.
+  function streakInfo() {
+    var out = { n: 0, bank: 1, savedLast: false };
+    if (!S.sessions.length) return out;
+    var first = S.sessions.reduce(function (a, x) { return x.t < a ? x.t : a; }, S.sessions[0].t);
+    var w = startOfWeek(first), cur = startOfWeek(new Date()), met = 0;
+    for (var i = 0; i < 260 && w < cur; i++) {
+      if (weekCount(w) >= target()) { out.n++; met++; if (met % 4 === 0) out.bank = Math.min(2, out.bank + 1); out.savedLast = false; }
+      else if (out.n > 0 && out.bank > 0) { out.bank--; out.savedLast = true; }
+      else { out.n = 0; out.savedLast = false; }
+      w.setDate(w.getDate() + 7);
+    }
+    if (weekCount(cur) >= target()) out.n++;
+    return out;
   }
+  function weekStreak() { return streakInfo().n; }
+  function saverLine(si) { return si.bank + ' streak saver' + (si.bank === 1 ? '' : 's'); }
   function weeksSinceStart() {
     if (!S.sessions.length) return 0;
     var first = S.sessions.reduce(function (a, s) { return s.t < a ? s.t : a; }, S.sessions[0].t);
@@ -216,7 +229,7 @@
     if (doneToday()) status = '<div class="kicker">Done today</div><h1>Lovely work' + (S.name ? ', ' + h(S.name) : '') + '.</h1><p>Your next planned session is ' + (np ? np.toLocaleDateString('en-GB', { weekday: 'long' }) : 'not set') + '.</p>';
     else if (plannedToday()) status = '<div class="kicker">Planned for today</div><h1>Time for your ' + S.minutes + '-minute glow</h1><p>Lie back, eyes closed. We will time it for you.</p>';
     else status = '<div class="kicker">Rest day</div><h1>Nothing planned today</h1><p>Fancy an extra session? Go for it.</p>';
-    var pct = Math.min(100, Math.round(wk / target() * 100));
+    var pct = Math.min(100, Math.round(wk / target() * 100)), si = streakInfo();
     $app.innerHTML = top('<span class="pill">' + greet + (S.name ? ', ' + h(S.name) : '') + '</span>') +
       '<section class="hero">' + status +
       '<div class="kpi">' + weekRing(wk, target()) + '<div><div class="kicker">This week</div><b class="kt">' +
@@ -227,15 +240,35 @@
       '<div class="tiles">' +
         '<a class="tile' + (checkinDue() ? ' hot' : '') + '" href="#checkin"><span class="ic">' + I('check') + '</span>Check-in' + (checkinDue() ? '<em>1</em>' : '') + '</a>' +
         '<a class="tile" href="#note"><span class="ic">' + I('pen') + '</span>Add note</a>' +
-        '<a class="tile" href="#learn"><span class="ic">' + I('book') + '</span>How to use</a>' +
+        '<a class="tile" href="#guide"><span class="ic">' + I('book') + '</span>How to wear</a>' +
         '<a class="tile" href="' + link('/apps/track123', 'home-track') + '" target="_blank" rel="noopener"><span class="ic">' + I('truck') + '</span>Track order</a>' +
       '</div>' +
-      '<div class="grid3"><div class="stat"><b>' + weekStreak() + '</b><span>Week streak</span></div><div class="stat"><b>' + S.sessions.length + '</b><span>Sessions</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>Minutes</span></div></div>' +
+      '<div class="grid3"><div class="stat"><small>' + I('shield') + saverLine(si) + '</small><b>' + si.n + '</b><span>Week streak</span></div><div class="stat"><b>' + S.sessions.length + '</b><span>Sessions</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>Minutes</span></div></div>' +
+      (si.savedLast ? '<div class="ok" style="margin-bottom:12px">' + I('shield') + ' A streak saver covered last week, so your ' + si.n + '-week streak is safe. Aim for your ' + target() + ' sessions this week.</div>' : '') +
+      '<h2>Routines</h2><div class="routines">' + ROUTINES.map(function (r) {
+        var c = colourOf(r.colour);
+        return '<button class="rt" data-r="' + r.id + '"><i style="--c:' + (r.colour === 'cycle' ? '#e0342b' : c.c) + ';background:' + c.c + '"></i><b>' + r.name + '</b><span>' + c.name + ' · ' + r.min + ' min</span></button>';
+      }).join('') + '</div>' +
       (checkinDue() ? '<div class="card"><div class="kicker">30 seconds</div><h3 style="margin:4px 0 6px">Weekly skin check-in</h3><p class="muted">Rate how your skin looks and feels this week.</p><div class="spacer"></div><a class="btn dark" href="#checkin">Do my check-in</a></div>' : '') +
       '<div class="card"><div class="ch"><h3>This week</h3><a class="small" href="#progress" style="font-weight:700;color:var(--brand-dk)">See all</a></div>' + weekStrip() + '</div>' +
       '<div class="card"><h3 style="margin-bottom:6px">Quick tips</h3><ul class="list"><li>Cleanse and pat dry first. No make-up or sunscreen.</li><li>Hold the forehead button 3 to 5 seconds to switch on, then tap to change colour.</li><li>Wipe the inside with a soft dry cloth afterwards.</li></ul></div>';
-    document.getElementById('start').onclick = function () { go('#prep'); };
+    document.getElementById('start').onclick = startFlow;
+    [].forEach.call($app.querySelectorAll('.rt'), function (b) {
+      b.onclick = function () {
+        var r = ROUTINES.filter(function (x) { return x.id === b.dataset.r; })[0];
+        S.colour = r.colour; S.minutes = r.min; save(); toast(r.name + ' selected'); startFlow();
+      };
+    });
   };
+  // one-tap routines (Therabody-style). Names only describe the session, no skin claims.
+  var ROUTINES = [
+    { id: 'morning', name: 'Morning radiance', colour: 'red', min: 10 },
+    { id: 'evening', name: 'Evening calm', colour: 'blue', min: 10 },
+    { id: 'deep', name: 'Deep glow', colour: 'red', min: 15 },
+    { id: 'ritual', name: 'Colour ritual', colour: 'cycle', min: 15 }
+  ];
+  function colourOf(id) { return COLOURS.filter(function (c) { return c.id === id; })[0] || COLOURS[0]; }
+  function startFlow() { if (!S.guideSeen) { guide.step = 0; guide.from = 'start'; go('#guide'); } else go('#prep'); }
   // premium week badge: thin gold gradient ring on a dark disc, count in the centre
   function weekRing(done, goal) {
     var R = 24, C = 2 * Math.PI * R, f = Math.min(1, done / goal);
@@ -255,6 +288,43 @@
     }
     return out + '</div>';
   }
+
+  // ---------- wearing guide (NuFACE-style walkthrough before the first session) ----------
+  var guide = { step: 0, from: 'learn' };
+  var G = 'stroke="#DEB25C" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  var FACE = '<path d="M120 28c40 0 62 32 62 74 0 50-28 86-62 86s-62-36-62-86c0-42 22-74 62-74z" ' + G + ' opacity=".35"/>';
+  var MASK = '<path d="M120 34c36 0 56 28 56 66 0 46-25 80-56 80s-56-34-56-80c0-38 20-66 56-66z" fill="#221b1f" stroke="#DEB25C" stroke-width="2.2"/>' +
+    '<path d="M86 100q16-9 30 0q-15 7-30 0zM124 100q14-9 30 0q-15 7-30 0z" fill="#141114" stroke="#DEB25C" stroke-width="1.4"/>' +
+    '<path d="M106 150q14 8 28 0q-14 5-28 0z" fill="#141114" stroke="#DEB25C" stroke-width="1.4"/>';
+  var GUIDE = [
+    { t: 'Cleanse and pat dry', d: 'Start with a clean face. Remove make-up and sunscreen, then pat your skin dry.',
+      svg: FACE + '<path d="M96 96q8 6 16 0M128 96q8 6 16 0" ' + G + '/><path d="M110 140q10 6 20 0" ' + G + '/>' +
+        '<path d="M196 54c0 0-10 12-10 18a10 10 0 0 0 20 0c0-6-10-18-10-18z" ' + G + '/><path d="M44 120c0 0-8 10-8 15a8 8 0 0 0 16 0c0-5-8-15-8-15z" ' + G + '/><path d="M200 130l4 8 8 4-8 4-4 8-4-8-8-4 8-4z" fill="#DEB25C"/>' },
+    { t: 'Add a serum (optional)', d: 'A gentle serum or a sheet mask works well underneath. Let it settle for a minute.',
+      svg: FACE + '<path d="M96 96q8 6 16 0M128 96q8 6 16 0" ' + G + '/><path d="M110 140q10 6 20 0" ' + G + '/>' +
+        '<rect x="176" y="24" width="18" height="34" rx="4" ' + G + '/><path d="M180 24v-8h10v8M185 58v14" ' + G + '/><path d="M185 82c0 0-6 8-6 12a6 6 0 0 0 12 0c0-4-6-12-6-12z" fill="#DEB25C"/>' },
+    { t: 'Put it on and tighten the straps', d: 'Place the mask on your face and adjust the side straps at your ears until it sits snug.',
+      svg: MASK + '<path d="M64 104H28M176 104h36" ' + G + '/><path d="M36 96l-8 8 8 8M204 96l8 8-8 8" ' + G + '/>' },
+    { t: 'Switch on and choose a colour', d: 'Hold the forehead button for 3 to 5 seconds. Each tap moves to the next colour; the 8th tap starts auto cycle.',
+      svg: MASK + '<circle cx="120" cy="58" r="7" fill="#DEB25C"/><circle cx="120" cy="58" r="16" ' + G + ' opacity=".6"/><circle cx="120" cy="58" r="26" ' + G + ' opacity=".25"/>' +
+        [['#e0342b',70],['#2f6df0',95],['#3ac06b',120],['#f2c230',145],['#9b51e0',170]].map(function (c) { return '<circle cx="' + c[1] + '" cy="206" r="6" fill="' + c[0] + '"/>'; }).join('') },
+    { t: 'Lie back, eyes closed', d: '10 to 15 minutes, lying down with your eyes closed. No reading or TV. The app times it and chimes at the end.',
+      svg: '<defs><radialGradient id="gg"><stop offset="0" stop-color="#e0342b" stop-opacity=".7"/><stop offset="1" stop-color="#e0342b" stop-opacity="0"/></radialGradient></defs><circle cx="120" cy="108" r="96" fill="url(#gg)"/>' + MASK +
+        '<path d="M90 100q12 6 24 0M126 100q12 6 24 0" stroke="#e0342b" stroke-width="2" fill="none"/><text x="120" y="210" text-anchor="middle" fill="#DEB25C" font-family="Arial" font-size="15" font-weight="700" letter-spacing="2">10–15 MIN</text>' }
+  ];
+  VIEWS.guide = function () {
+    var i = guide.step, g = GUIDE[i], lastStep = i === GUIDE.length - 1;
+    $app.innerHTML = top('<a class="link" href="#home" id="gx">Skip</a>') +
+      '<div class="kicker">How to wear · step ' + (i + 1) + ' of ' + GUIDE.length + '</div>' +
+      '<div class="steps" style="margin:10px 0 14px">' + GUIDE.map(function (_, k) { return '<i class="' + (k <= i ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
+      '<div class="gart"><svg viewBox="0 0 240 220" aria-hidden="true">' + g.svg + '</svg></div>' +
+      '<h1>' + g.t + '</h1><p class="lead">' + g.d + '</p><div class="spacer"></div>' +
+      '<div class="row">' + (i ? '<button class="btn ghost" id="gb">Back</button>' : '') + '<button class="btn" id="gn">' + (lastStep ? (guide.from === 'start' ? 'I\'m ready, start' : 'Done') : 'Next') + '</button></div>';
+    function finish() { S.guideSeen = true; save(); go(guide.from === 'start' ? '#prep' : '#home'); }
+    document.getElementById('gn').onclick = function () { if (lastStep) return finish(); guide.step++; VIEWS.guide(); window.scrollTo(0, 0); };
+    var gb = document.getElementById('gb'); if (gb) gb.onclick = function () { guide.step--; VIEWS.guide(); };
+    document.getElementById('gx').onclick = function (e) { e.preventDefault(); finish(); };
+  };
 
   // ---------- session prep ----------
   VIEWS.prep = function () {
@@ -399,6 +469,7 @@
     $app.innerHTML = top('<span class="pill">' + (S.mode === 'photo' ? 'Photo diary' : 'Photo-free') + '</span>') +
       '<div class="kicker">Your progress</div><h1>Consistency is everything</h1>' +
       '<div class="spacer"></div><div class="grid3"><div class="stat"><b>' + S.sessions.length + '</b><span>Sessions</span></div><div class="stat"><b>' + weekStreak() + '</b><span>Week streak</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>Minutes</span></div></div>' +
+      '<div class="card" style="display:flex;gap:12px;align-items:center"><span class="ico dark">' + I('shield') + '</span><div style="flex:1"><b>' + saverLine(streakInfo()) + '</b><div class="small">A missed week uses a saver instead of resetting your streak. You earn one for every 4 weeks you complete (up to 2).</div></div></div>' +
       '<h2>Milestones</h2><div class="badges">' + [2, 4, 8].map(function (w) { return '<div class="badge ' + (ws >= w ? 'got' : '') + '"><b>' + w + '</b>weeks</div>'; }).join('') + '</div>' +
       (ws >= 4 ? recap(ws) : '') +
       '<h2>' + new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) + '</h2><div class="card">' + monthCal() + '</div>' +
@@ -408,6 +479,7 @@
       '<h2>Notes</h2>' + notesList() +
       '<div class="spacer"></div><a class="btn ghost" href="#note">Add a note</a>';
     if (S.mode === 'photo') renderPhotos();
+    showRecapPreview();
   };
   function monthCal() {
     var now = new Date(), first = new Date(now.getFullYear(), now.getMonth(), 1), days = sessionDays();
@@ -442,12 +514,46 @@
     return '<div class="card gold" style="margin-top:12px"><div class="kicker">' + (ws >= 12 ? 12 : ws >= 8 ? 8 : 4) + '-week recap</div>' +
       '<p style="margin-top:6px">' + S.sessions.length + ' sessions · ' + totalMinutes() + ' minutes · ' + S.notes.length + (S.notes.length === 1 ? ' note' : ' notes') + '</p>' +
       (lines ? '<ul class="list" style="margin-top:6px">' + lines + '</ul>' : '') +
-      '<div class="spacer"></div><button class="btn small dark" id="share" onclick="window.__share()">Share my recap</button></div>';
+      '<div class="spacer"></div><img class="recap-img" id="rimg" alt="Your shareable recap card" hidden>' +
+      '<div class="spacer"></div><button class="btn dark" id="share" onclick="window.__share()">' + I('share') + 'Share my recap card</button></div>';
+  }
+  // Strava-style recap card: 1080x1350 image (feed size). Routine numbers only: no skin claims, no before/after.
+  function recapBlob() {
+    var ws = weeksSinceStart(), m = ws >= 12 ? 12 : ws >= 8 ? 8 : 4, W = 1080, H = 1350;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var x = cv.getContext('2d');
+    var bg = x.createRadialGradient(W / 2, 520, 50, W / 2, 620, 900); bg.addColorStop(0, '#2a2125'); bg.addColorStop(.55, '#141114'); bg.addColorStop(1, '#070607');
+    x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    var glow = x.createRadialGradient(W / 2, 560, 0, W / 2, 560, 330); glow.addColorStop(0, 'rgba(224,52,43,.55)'); glow.addColorStop(1, 'rgba(224,52,43,0)');
+    x.fillStyle = glow; x.fillRect(0, 200, W, 720);
+    for (var i = 0; i < 40; i++) { var a = i / 40 * 2 * Math.PI - Math.PI / 2; x.beginPath(); x.arc(W / 2 + 300 * Math.cos(a), 560 + 300 * Math.sin(a), 11, 0, 2 * Math.PI);
+      x.shadowColor = '#e0342b'; x.shadowBlur = 22; x.fillStyle = '#ff4a3f'; x.fill(); }
+    x.shadowBlur = 0; x.textAlign = 'center';
+    x.fillStyle = '#F4EFE8'; x.font = '700 230px Arial'; x.fillText(String(m), W / 2, 610);
+    x.fillStyle = '#DEB25C'; x.font = '700 38px Arial'; x.fillText('W E E K S   O F   G L O W', W / 2, 690);
+    var stats = [[S.sessions.length, 'SESSIONS'], [totalMinutes(), 'MINUTES'], [weekStreak(), 'WEEK STREAK']];
+    stats.forEach(function (st, k) { var cx = W / 2 + (k - 1) * 320;
+      x.fillStyle = '#F4EFE8'; x.font = '700 84px Arial'; x.fillText(String(st[0]), cx, 1010);
+      x.fillStyle = '#a79e96'; x.font = '700 26px Arial'; x.fillText(st[1], cx, 1056); });
+    x.strokeStyle = 'rgba(222,178,92,.5)'; x.lineWidth = 2; x.beginPath(); x.moveTo(W / 2 - 160, 1130); x.lineTo(W / 2 + 160, 1130); x.stroke();
+    x.fillStyle = '#a79e96'; x.font = '30px Arial'; x.fillText('My Cremaxa LED routine', W / 2, 1190);
+    x.fillStyle = '#DEB25C'; x.font = '700 30px Arial'; x.fillText('cremaxa.com', W / 2, 1240);
+    return new Promise(function (res) {
+      var img = new Image(); img.onload = function () { var lw = 360, lh = lw * img.height / img.width; x.drawImage(img, (W - lw) / 2, 110, lw, lh); cv.toBlob(res, 'image/png'); };
+      img.onerror = function () { x.fillStyle = '#F4EFE8'; x.font = '700 60px Arial'; x.fillText('C R E M A X A', W / 2, 150); cv.toBlob(res, 'image/png'); };
+      img.src = 'icons/logo-dark.png';
+    });
+  }
+  function showRecapPreview() {
+    var el = document.getElementById('rimg'); if (!el) return;
+    recapBlob().then(function (b) { if (!b) return; el.src = URL.createObjectURL(b); el.hidden = false; });
   }
   window.__share = function () {
     var txt = 'My Cremaxa routine: ' + S.sessions.length + ' sessions, ' + totalMinutes() + ' minutes, ' + weekStreak() + '-week streak.';
-    if (navigator.share) navigator.share({ title: 'My Cremaxa recap', text: txt, url: CFG.shop }).catch(function () {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { toast('Copied to clipboard'); });
+    recapBlob().then(function (b) {
+      var f = b && window.File ? new File([b], 'cremaxa-recap.png', { type: 'image/png' }) : null;
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'My Cremaxa recap', text: txt }).catch(function () {});
+      if (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'cremaxa-recap.png'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); toast('Recap card saved'); }
+    });
   };
   function notesList() {
     if (!S.notes.length) return '<div class="card"><p class="muted">No notes yet. Jot down how your skin feels or which products you used.</p></div>';
@@ -498,6 +604,7 @@
   // ---------- learn ----------
   VIEWS.learn = function () {
     $app.innerHTML = top() + '<div class="kicker">Learn</div><h1>Using your Cremaxa mask</h1>' +
+      '<a class="card dark" href="#guide" id="lg" style="display:flex;gap:14px;align-items:center"><span class="ico dark" style="background:#2a2226">' + I('play') + '</span><span style="flex:1"><b style="display:block">Step-by-step wearing guide</b><span class="muted">5 illustrated steps, about a minute</span></span></a>' +
       '<img class="hero-img" src="https://cremaxa.com/cdn/shop/t/5/assets/em-xmas-hero.jpg" alt="Woman relaxing with the Cremaxa mask" loading="lazy">' +
       '<div class="card flush">' + acc('How to use it', '<ol><li>Cleanse, pat dry, remove make-up and sunscreen.</li><li>Optional: apply a gentle serum or a sheet mask.</li><li>Put the mask on and tighten the side straps at your ears.</li><li>Hold the forehead button 3 to 5 seconds to switch on.</li><li>Tap to choose a colour. The 8th tap starts auto cycle.</li><li>Lie back, eyes closed, for 10 to 15 minutes. No reading or TV.</li><li>Switch off, moisturise, wipe the mask.</li></ol>', true) +
       acc('How often?', '<p>3 to 5 times a week works for most people. Keep it steady: a regular routine matters more than long sessions. Do not go beyond 15 minutes per session.</p>') +
@@ -507,6 +614,7 @@
       acc('Need help?', '<p>Email <b>' + CFG.support + '</b> or reply to any Cremaxa email. A real person answers within one working day.</p><p style="margin-top:8px"><a class="link" href="' + link('/apps/track123', 'track') + '" target="_blank" rel="noopener">Track my order</a> · <a class="link" href="' + link('/pages/faq', 'faq') + '" target="_blank" rel="noopener">All FAQs</a></p>') +
       '</div><p class="small">How-to videos are coming soon.</p>';
   };
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a[href="#guide"]')) { guide.step = 0; guide.from = 'learn'; } });
   function acc(t, b, open) { return '<details class="acc"' + (open ? ' open' : '') + '><summary>' + t + '</summary><div>' + b + '</div></details>'; }
 
   // ---------- shop ----------
