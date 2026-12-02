@@ -1,5 +1,5 @@
 /* Cremaxa app: layout and components follow the Brandxpanse App Design System v1.0
-   (~/Desktop/App-Design-System/design-system.css), re-branded with Cremaxa colours + Jost. */
+   (~/Desktop/App-Design-System/design-system.css), re-branded with Cremaxa colours + Arial (as on cremaxa.com). */
 
 /* ---------- 1. brand tokens (Cremaxa) ---------- */
 :root{
@@ -11,7 +11,7 @@
   --brand-lt:#FBF3E2; /* gold tint: icon tiles, selected rows */
   --brand-2:#F0D9A6;  /* soft gold: gradient ends, eyebrows on dark */
   --red:#B0211D; --red-lt:#FBE9E7;
-  --font:Jost,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font:Arial,"Helvetica Neue",Helvetica,sans-serif; /* same as cremaxa.com theme (type_body_font + type_heading_font = arial) */
 
 /* ---------- 2. neutral + status ---------- */
   --bg:#F7F2EC; --card:#fff; --text:#141114; --muted:#6E655E; --rule:#E9E1D8;
@@ -55,11 +55,18 @@ p.lead{color:var(--muted);font-size:15px}
 .hero .kicker{color:var(--brand)}
 .hero h1{color:#fff}
 .hero p{color:rgba(255,255,255,.72);font-size:14px}
-.kpi{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:var(--r-lg);padding:14px;margin:14px 0;display:grid;grid-template-columns:48px 1fr;gap:12px;align-items:center}
+.kpi{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:var(--r-lg);padding:14px;margin:14px 0;display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center}
 .kpi .ki{width:48px;height:48px;border-radius:13px;background:var(--brand);color:var(--ink);display:flex;align-items:center;justify-content:center}
 .kpi .kicker{color:var(--brand-2)}
+.ring-ki{position:relative;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2e2629,#0c0a0b 70%);box-shadow:inset 0 0 0 1px rgba(222,178,92,.25),0 4px 14px rgba(0,0,0,.35)}
+.ring-ki svg{position:absolute;inset:2px;width:60px;height:60px}
+.ring-ki span{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ring-ki b{font-size:20px!important;font-weight:700;color:var(--brand);letter-spacing:0!important;display:block}
+.ring-ki i{font-style:normal;font-size:8.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:rgba(255,255,255,.6);margin-top:3px}
 .kpi b{display:block;font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
 .kpi b small{font-size:15px;color:rgba(255,255,255,.65);font-weight:600}
+.kpi .kt{font-size:19px;letter-spacing:-.2px;margin-top:2px}
+.kpi .ks{font-size:12.5px;color:rgba(255,255,255,.6);margin-top:3px}
 .kpi .bar{grid-column:1/-1;display:flex;align-items:center;gap:10px}
 .kpi .pct{font-size:13px;font-weight:700;min-width:38px;text-align:right}
 .pbar{height:8px;border-radius:999px;background:rgba(20,17,20,.1);overflow:hidden;flex:1;min-width:60px}

@@ -219,8 +219,9 @@
     var pct = Math.min(100, Math.round(wk / target() * 100));
     $app.innerHTML = top('<span class="pill">' + greet + (S.name ? ', ' + h(S.name) : '') + '</span>') +
       '<section class="hero">' + status +
-      '<div class="kpi"><div class="ki">' + I('target') + '</div><div><div class="kicker">This week</div><b>' + wk + ' <small>/ ' + target() + ' sessions</small></b></div>' +
-      '<div class="bar"><div class="pbar"><i style="width:' + pct + '%"></i></div><span class="pct">' + pct + '%</span></div></div>' +
+      '<div class="kpi">' + weekRing(wk, target()) + '<div><div class="kicker">This week</div><b class="kt">' +
+        (wk >= target() ? 'Weekly goal reached' : (target() - wk) + ' session' + (target() - wk === 1 ? '' : 's') + ' to go') + '</b>' +
+        '<div class="ks">' + pct + '% of your ' + target() + '-day plan</div></div></div>' +
       '<button class="btn" id="start">' + I('play') + (doneToday() ? 'Start another session' : 'Start session') + '</button></section>' +
       (S.safetyFlag ? '<div class="warn" style="margin-bottom:12px">Reminder: please check with your GP before using the mask. <a class="link" href="#settings">Review answers</a></div>' : '') +
       '<div class="tiles">' +
@@ -235,6 +236,15 @@
       '<div class="card"><h3 style="margin-bottom:6px">Quick tips</h3><ul class="list"><li>Cleanse and pat dry first. No make-up or sunscreen.</li><li>Hold the forehead button 3 to 5 seconds to switch on, then tap to change colour.</li><li>Wipe the inside with a soft dry cloth afterwards.</li></ul></div>';
     document.getElementById('start').onclick = function () { go('#prep'); };
   };
+  // premium week badge: thin gold gradient ring on a dark disc, count in the centre
+  function weekRing(done, goal) {
+    var R = 24, C = 2 * Math.PI * R, f = Math.min(1, done / goal);
+    return '<div class="ring-ki" aria-label="' + done + ' of ' + goal + ' sessions this week"><svg viewBox="0 0 60 60">' +
+      '<defs><linearGradient id="gk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6E2B0"/><stop offset=".55" stop-color="#DEB25C"/><stop offset="1" stop-color="#A9802F"/></linearGradient></defs>' +
+      '<circle cx="30" cy="30" r="' + R + '" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="3"/>' +
+      '<circle cx="30" cy="30" r="' + R + '" fill="none" stroke="url(#gk)" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - f)).toFixed(1) + '" transform="rotate(-90 30 30)"/>' +
+      '</svg><span><b>' + done + '</b><i>of ' + goal + '</i></span></div>';
+  }
   function weekStrip() {
     var w = startOfWeek(new Date()), days = sessionDays(), out = '<div class="cal">';
     for (var i = 0; i < 7; i++) {
