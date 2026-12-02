@@ -245,6 +245,7 @@ body.sess .btn.ghost{background:transparent;border-color:#4a4045;color:#F4EFE8}
 /* ---------- 14. opening animation ---------- */
 .splash{position:fixed;inset:0;z-index:999;background:radial-gradient(120% 80% at 50% 45%,#211a1e 0%,var(--ink) 55%,#070607 100%);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;transition:opacity .5s ease}
 .splash.out{opacity:0;pointer-events:none}
+.splash.done{display:none}
 .sp-logo{position:relative;width:min(46vw,190px);height:auto;opacity:0;filter:blur(6px);transform:scale(.94);letter-spacing:4px;animation:spLogo .9s cubic-bezier(.2,.7,.2,1) .05s forwards,spLogoOut .5s ease-in 1.55s forwards}
 .sp-line{position:absolute;top:calc(50% + 26px);left:50%;width:0;height:1px;background:linear-gradient(90deg,transparent,var(--brand),transparent);transform:translateX(-50%);animation:spLine .8s ease-out .45s forwards,spLogoOut .4s ease-in 1.55s forwards}
 .sp-ring{position:absolute;width:min(86vw,360px);height:auto;aspect-ratio:1;max-width:100%}

@@ -12,28 +12,40 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=6">
 </head>
 <body>
-<div id="splash" class="splash" aria-hidden="true">
-  <div class="sp-bloom"></div>
-  <svg class="sp-ring" viewBox="0 0 300 300" id="spRing"></svg>
-  <img class="sp-logo" src="icons/logo-dark.png" alt="">
-  <div class="sp-line"></div>
-</div>
+<div id="splash" class="splash" aria-hidden="true"></div>
 <script>
-/* Opening animation: logo, LED ring lights up, red bloom, then reveal. Tap to skip. */
+/* Opening animation: logo, LED ring lights up, red bloom, then reveal. Tap to skip.
+   Plays on every launch, and again when the app comes back after 2+ minutes in the background
+   (iPhone home-screen apps usually resume instead of reloading). Not during a session. */
 (function () {
-  var sp = document.getElementById('splash'), ring = document.getElementById('spRing'), N = 40, d = '';
-  if (!sp) return;
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var N = 40, dots = '';
   for (var i = 0; i < N; i++) { var a = i / N * 2 * Math.PI - Math.PI / 2;
-    d += '<circle cx="' + (150 + 128 * Math.cos(a)).toFixed(1) + '" cy="' + (150 + 128 * Math.sin(a)).toFixed(1) + '" r="4.6" style="animation-delay:' + (0.35 + i * 0.018).toFixed(3) + 's"/>'; }
-  ring.innerHTML = d;
-  var gone = false;
-  function end() { if (gone) return; gone = true; sp.classList.add('out'); setTimeout(function () { sp.remove(); }, 500); }
-  sp.addEventListener('click', end);
-  setTimeout(end, reduce ? 600 : 2300);
+    dots += '<circle cx="' + (150 + 128 * Math.cos(a)).toFixed(1) + '" cy="' + (150 + 128 * Math.sin(a)).toFixed(1) + '" r="4.6" style="animation-delay:' + (0.35 + i * 0.018).toFixed(3) + 's"/>'; }
+  var INNER = '<div class="sp-bloom"></div><svg class="sp-ring" viewBox="0 0 300 300">' + dots + '</svg>' +
+    '<img class="sp-logo" src="icons/logo-dark.png" alt=""><div class="sp-line"></div>';
+  var timer = null;
+  function play() {
+    var old = document.getElementById('splash');
+    var sp = document.createElement('div');            // fresh element so every CSS animation restarts
+    sp.id = 'splash'; sp.className = 'splash'; sp.setAttribute('aria-hidden', 'true'); sp.innerHTML = INNER;
+    if (old) old.replaceWith(sp); else document.body.insertBefore(sp, document.body.firstChild);
+    var gone = false;
+    function end() { if (gone) return; gone = true; clearTimeout(timer); sp.classList.add('out'); setTimeout(function () { sp.classList.add('done'); }, 520); }
+    sp.addEventListener('click', end);
+    timer = setTimeout(end, reduce ? 700 : 2400);
+  }
+  window.__playSplash = play;
+  play();
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 120000 && location.hash !== '#session') play();
+  });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && location.hash !== '#session') play(); });
 })();
 </script>
 <header id="bar" class="ui-top"></header>
@@ -45,6 +57,6 @@
   <a href="#shop" data-tab="shop"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/></svg><span>Shop</span></a>
   <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Me</span></a>
 </nav>
-<script src="app.js"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
