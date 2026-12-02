@@ -181,6 +181,19 @@ p.lead{color:var(--muted);font-size:15px}
 .ring .t{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .t b{font-size:56px;font-weight:500;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .ring .t span{font-size:13px;color:var(--muted)}
+.ledring{position:relative;width:min(80vw,300px);aspect-ratio:1;max-width:100%}
+.ledring .glow{position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle,var(--c) 0%,transparent 70%);opacity:.6;animation:ledBreath 6s ease-in-out infinite}
+.ledring.cyc .glow{animation:ledBreath 6s ease-in-out infinite,ledHue 12s linear infinite}
+.ledring.paused .glow{animation-play-state:paused;opacity:.25}
+.ledring svg{position:absolute;inset:0;width:100%;height:100%}
+.ledring .led{fill:var(--d);filter:drop-shadow(0 0 4px var(--d));transition:fill .6s,filter .6s}
+.ledring .led.off{fill:#2c2529;filter:none}
+.ledring .t{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ledring .t b{font-size:52px;font-weight:700;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.ledring .t span{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#c9bfb6;margin-top:4px}
+@keyframes ledBreath{0%,100%{transform:scale(.85);opacity:.45}50%{transform:scale(1.08);opacity:.85}}
+@keyframes ledHue{to{filter:hue-rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ledring .glow{animation:none}}
 body.sess,body.sess html{background:var(--ink);color:#F4EFE8}
 body.sess .ring .bg{stroke:#2c2529}
 body.sess .muted,body.sess .ring .t span{color:#a79e96}

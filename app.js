@@ -293,23 +293,31 @@
   function lockScreen() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {}); } catch (e) {} }
   VIEWS.session = function () {
     var col = COLOURS.filter(function (c) { return c.id === S.colour; })[0] || COLOURS[0];
-    var ringCol = col.id === 'cycle' ? '#e0342b' : col.c;
-    var total = S.minutes * 60, R = 140, C = 2 * Math.PI * R;
+    // LED ring (option B, 2 Dec 2026): 40 lights like the LEDs inside the mask, switching off one by one
+    var N = 40, total = S.minutes * 60, cyc = col.id === 'cycle';
+    var glowCol = cyc ? '#e0342b' : col.c;
     timerState = { end: Date.now() + total * 1000, total: total, paused: false, left: total, colour: col.id };
+    var dots = '';
+    for (var i = 0; i < N; i++) {
+      var an = i / N * 2 * Math.PI - Math.PI / 2, dc = cyc ? 'hsl(' + Math.round(i / N * 360) + ',85%,60%)' : col.c;
+      dots += '<circle class="led" cx="' + (150 + 128 * Math.cos(an)).toFixed(1) + '" cy="' + (150 + 128 * Math.sin(an)).toFixed(1) + '" r="5.2" style="--d:' + dc + '"/>';
+    }
     $app.innerHTML = top('<button class="link" id="x">End</button>') +
-      '<div class="timer"><div class="ring" style="--c:' + ringCol + '"><svg viewBox="0 0 300 300"><circle class="bg" cx="150" cy="150" r="' + R + '"/><circle class="fg" id="fg" cx="150" cy="150" r="' + R + '" stroke-dasharray="' + C + '" stroke-dashoffset="0"/></svg>' +
-      '<div class="t"><b id="tm">' + mmss(total) + '</b><span>' + col.name + ' · eyes closed</span></div></div></div>' +
-      '<p class="muted" style="text-align:center;margin:10px 0 18px" id="msg">Relax and breathe slowly. We will chime when you are done.</p>' +
+      '<div class="timer"><div class="ledring' + (cyc ? ' cyc' : '') + '" id="lr" style="--c:' + glowCol + '"><div class="glow"></div>' +
+      '<svg viewBox="0 0 300 300" aria-hidden="true">' + dots + '</svg>' +
+      '<div class="t"><b id="tm">' + mmss(total) + '</b><span>' + h(col.name) + ' light</span></div></div></div>' +
+      '<p class="muted" style="text-align:center;margin:10px 0 18px" id="msg">Eyes closed. Each light goes out as time passes.</p>' +
       '<div class="row"><button class="btn ghost" id="pause">Pause</button><button class="btn" id="done">Finish now</button></div>';
     lockScreen();
-    var fg = document.getElementById('fg'), tm = document.getElementById('tm');
+    var leds = $app.querySelectorAll('.led'), tm = document.getElementById('tm'), lr = document.getElementById('lr');
     function tick() {
       if (!timerState) return;
       if (!timerState.paused) {
         var left = Math.max(0, Math.round((timerState.end - Date.now()) / 1000));
         timerState.left = left;
         tm.textContent = mmss(left);
-        fg.style.strokeDashoffset = (C * (1 - left / total)).toFixed(1);
+        var lit = Math.ceil(left / total * N);
+        for (var k = 0; k < N; k++) leds[k].classList.toggle('off', k >= lit);
         if (left <= 0) { chime(); return complete(total); }
       }
       timerState.raf = setTimeout(tick, 250);
@@ -320,7 +328,8 @@
       timerState.paused = !timerState.paused;
       if (!timerState.paused) timerState.end = Date.now() + timerState.left * 1000;
       this.textContent = timerState.paused ? 'Resume' : 'Pause';
-      document.getElementById('msg').textContent = timerState.paused ? 'Paused. Switch the mask off if you are taking a break.' : 'Relax and breathe slowly. We will chime when you are done.';
+      lr.classList.toggle('paused', timerState.paused);
+      document.getElementById('msg').textContent = timerState.paused ? 'Paused. Switch the mask off if you are taking a break.' : 'Eyes closed. Each light goes out as time passes.';
     };
     document.getElementById('done').onclick = function () { complete(total - timerState.left); };
     document.getElementById('x').onclick = function () { stopTimer(true); go('#home'); };
