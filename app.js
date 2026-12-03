@@ -123,6 +123,7 @@
     var showTabs = ['home', 'progress', 'learn', 'shop', 'settings'].indexOf(r) > -1;
     $tabs.hidden = !showTabs; document.body.classList.toggle('no-tabs', !showTabs);
     [].forEach.call($tabs.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.dataset.tab === r); });
+    if (showTabs) { document.getElementById('av').textContent = ((S.name || 'C').trim()[0] || 'C').toUpperCase(); $tabs.querySelector('.dot').hidden = !checkinDue(); }
     (VIEWS[r] || VIEWS.home)();
     window.scrollTo(0, 0);
   }
