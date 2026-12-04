@@ -63,9 +63,19 @@
   function link(path, content) { return CFG.shop + path + (path.indexOf('?') > -1 ? '&' : '?') + CFG.utm + (content ? '&utm_content=' + content : ''); }
   // the dark top bar lives outside #app; each view sets its right-hand side
   function top(right) {
-    $bar.innerHTML = '<img src="icons/logo-dark.png" alt="Cremaxa"><div class="sp"></div>' + (right || '');
+    $bar.innerHTML = '<span></span><img src="icons/logo-dark.png" alt="Cremaxa"><span>' + (right || '') + '</span>';
     return '';
   }
+  // main pages: streak on the left, weekly check-in on the right
+  function topMain() {
+    var n = weekStreak(), due = checkinDue();
+    $bar.innerHTML = '<span><a class="chip" href="#progress" aria-label="' + n + '-week streak"><svg viewBox="0 0 24 24"><path d="M12.6 2c.5 3.6-1.4 5-3.1 7C8 10.8 6.5 12.5 6.5 15.2A5.7 5.7 0 0 0 12.2 21c3.3 0 5.800-2.500 5.800-5.800 0-2.400-1.100-4.300-2.300-5.800-.3 1.300-.9 2.100-1.800 2.700C14.400 8.500 14.300 4.700 12.600 2z"/></svg>' + n + '</a></span>' +
+      '<img src="icons/logo-dark.png" alt="Cremaxa"><span><a class="rb' + (due ? ' due' : '') + '" href="#checkin" aria-label="Weekly check-in' + (due ? ', due now' : '') + '">' + I('check') + '</a></span>';
+    return '';
+  }
+  // dark page heading that runs up behind the top bar
+  function band(kicker, title) { return '<div class="band"><div class="kicker">' + kicker + '</div><h1>' + title + '</h1></div>'; }
+  window.addEventListener('scroll', function () { $bar.classList.toggle('stuck', window.scrollY > 6); }, { passive: true });
 
   // ---------- stats ----------
   function sessionDays() { var m = {}; S.sessions.forEach(function (s) { m[dkey(s.t)] = (m[dkey(s.t)] || 0) + 1; }); return m; }
@@ -228,12 +238,12 @@
     var hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
     var wk = weekCount(startOfWeek(new Date())), np = nextPlanned();
     var status;
-    if (doneToday()) status = '<div class="kicker">Done today</div><h1>Lovely work' + (S.name ? ', ' + h(S.name) : '') + '.</h1><p>Your next planned session is ' + (np ? np.toLocaleDateString('en-GB', { weekday: 'long' }) : 'not set') + '.</p>';
-    else if (plannedToday()) status = '<div class="kicker">Planned for today</div><h1>Time for your ' + S.minutes + '-minute glow</h1><p>Lie back, eyes closed. We will time it for you.</p>';
+    if (doneToday()) status = '<div class="kicker">Done today</div><h1>Lovely work.</h1><p>Your next planned session is ' + (np ? np.toLocaleDateString('en-GB', { weekday: 'long' }) : 'not set') + '.</p>';
+    else if (plannedToday()) status = '<div class="kicker">Planned for today</div><h1>Time for your <span style="white-space:nowrap">' + S.minutes + '-minute</span> glow</h1><p>Lie back, eyes closed. We will time it for you.</p>';
     else status = '<div class="kicker">Rest day</div><h1>Nothing planned today</h1><p>Fancy an extra session? Go for it.</p>';
     var pct = Math.min(100, Math.round(wk / target() * 100)), si = streakInfo();
-    $app.innerHTML = top('<span class="pill">' + greet + (S.name ? ', ' + h(S.name) : '') + '</span>') +
-      '<section class="hero">' + status +
+    $app.innerHTML = topMain() +
+      '<section class="hero"><div class="greet">' + greet + (S.name ? ', <b>' + h(S.name) + '</b>' : '') + '</div>' + status +
       '<div class="kpi">' + weekRing(wk, target()) + '<div><div class="kicker">This week</div><b class="kt">' +
         (wk >= target() ? 'Weekly goal reached' : (target() - wk) + ' session' + (target() - wk === 1 ? '' : 's') + ' to go') + '</b>' +
         '<div class="ks">' + pct + '% of your ' + target() + '-day plan</div></div></div>' +
@@ -317,7 +327,7 @@
   // ---------- session prep ----------
   VIEWS.prep = function () {
     $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
-      '<div class="kicker">Before you start</div><h1>Get ready</h1>' +
+      band('Before you start', 'Get ready') + '' +
       '<div class="card stack">' +
       prepItem('Cleanse your face and pat it dry') +
       prepItem('Remove make-up and sunscreen') +
@@ -436,7 +446,7 @@
   var ci = {};
   VIEWS.checkin = function () {
     $app.innerHTML = top('<a class="link" href="#home">Later</a>') +
-      '<div class="kicker">Weekly check-in</div><h1>How is your skin this week?</h1><p class="muted">Your own impressions, 1 to 5. Only you can see these.</p><div class="spacer"></div>' +
+      band('Weekly check-in', 'How is your skin this week?') + '<p class="muted">Your own impressions, 1 to 5. Only you can see these.</p><div class="spacer"></div>' +
       CHECK.map(function (c) {
         return '<div class="card"><h3>' + c.q + '</h3><div class="rate" data-k="' + c.id + '">' + [1, 2, 3, 4, 5].map(function (n) { return '<button class="' + (ci[c.id] === n ? 'on' : '') + '" data-n="' + n + '">' + n + '</button>'; }).join('') +
           '</div><div class="rate-labels"><span>' + c.lo + '</span><span>' + c.hi + '</span></div></div>';
@@ -454,9 +464,9 @@
   // ---------- progress ----------
   VIEWS.progress = function () {
     var ws = weeksSinceStart();
-    $app.innerHTML = top('<span class="pill">' + (S.mode === 'photo' ? 'Photo diary' : 'Photo-free') + '</span>') +
-      '<div class="kicker">Your progress</div><h1>Consistency is everything</h1>' +
-      '<div class="spacer"></div><div class="grid3"><div class="stat"><b>' + S.sessions.length + '</b><span>Sessions</span></div><div class="stat"><b>' + weekStreak() + '</b><span>Week streak</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>Minutes</span></div></div>' +
+    $app.innerHTML = topMain() +
+      band('Your progress', 'Consistency is everything') + '' +
+      '<div class="grid3"><div class="stat"><b>' + S.sessions.length + '</b><span>Sessions</span></div><div class="stat"><b>' + weekStreak() + '</b><span>Week streak</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>Minutes</span></div></div>' +
       '<div class="card" style="display:flex;gap:12px;align-items:center"><span class="ico dark">' + I('shield') + '</span><div style="flex:1"><b>' + saverLine(streakInfo()) + '</b><div class="small">A missed week uses a saver instead of resetting your streak. You earn one for every 4 weeks you complete (up to 2).</div></div></div>' +
       '<h2>Milestones</h2><div class="badges">' + [2, 4, 8].map(function (w) { return '<div class="badge ' + (ws >= w ? 'got' : '') + '"><b>' + w + '</b>weeks</div>'; }).join('') + '</div>' +
       (ws >= 4 ? recap(ws) : '') +
@@ -550,7 +560,7 @@
     }).join('') + '</ul></div>';
   }
   VIEWS.note = function () {
-    $app.innerHTML = top('<a class="link" href="#progress">Cancel</a>') + '<div class="kicker">Journal</div><h1>New note</h1>' +
+    $app.innerHTML = top('<a class="link" href="#progress">Cancel</a>') + band('Journal', 'New note') + '' +
       '<label class="field"><textarea id="t" style="min-height:180px" placeholder="How does your skin feel? Products used, sleep, water…"></textarea></label><button class="btn" id="s">Save note</button>';
     document.getElementById('s').onclick = function () { var t = document.getElementById('t').value.trim(); if (!t) return; S.notes.push({ t: new Date().toISOString(), text: t.slice(0, 2000) }); save(); toast('Note saved'); go('#progress'); };
   };
@@ -591,7 +601,7 @@
 
   // ---------- learn ----------
   VIEWS.learn = function () {
-    $app.innerHTML = top() + '<div class="kicker">Learn</div><h1>Using your Cremaxa mask</h1>' +
+    $app.innerHTML = topMain() + band('Learn', 'Using your Cremaxa mask') + '' +
       '<a class="card dark" href="#guide" id="lg" style="display:flex;gap:14px;align-items:center"><span class="ico dark" style="background:#2a2226">' + I('play') + '</span><span style="flex:1"><b style="display:block">Step-by-step wearing guide</b><span class="muted">4 photo steps, under a minute</span></span></a>' +
       '<img class="hero-img" src="https://cremaxa.com/cdn/shop/t/5/assets/em-xmas-hero.jpg" alt="Woman relaxing with the Cremaxa mask" loading="lazy">' +
       '<div class="card flush">' + acc('How to use it', '<ol><li>Cleanse, pat dry, remove make-up and sunscreen.</li><li>Optional: apply a gentle serum or a sheet mask.</li><li>Put the mask on and tighten the side straps at your ears.</li><li>Hold the forehead button 3 to 5 seconds to switch on.</li><li>Tap to choose a colour. The 8th tap starts auto cycle.</li><li>Lie back, eyes closed, for 10 to 15 minutes. No reading or TV.</li><li>Switch off, moisturise, wipe the mask.</li></ol>', true) +
@@ -607,7 +617,7 @@
 
   // ---------- shop ----------
   VIEWS.shop = function () {
-    $app.innerHTML = top() + '<div class="kicker">Shop</div><h1>Gift one, or add to your routine</h1>' +
+    $app.innerHTML = topMain() + band('Shop', 'Gift one, or add to your routine') + '' +
       '<div class="card"><img class="hero-img" style="margin-top:0" src="https://cremaxa.com/cdn/shop/t/5/assets/em-xmas-gift.jpg" alt="Cremaxa mask in its gift box" loading="lazy">' +
       '<h3>Cremaxa LED face mask</h3><p class="muted">Seven colours, cordless, ready to wrap. Free UK delivery and 30-day returns.</p><div class="spacer"></div>' +
       '<a class="btn" href="' + link('/products/red-light-therapy-mask', 'shop-mask') + '" target="_blank" rel="noopener">Shop the mask</a></div>' +
@@ -617,7 +627,7 @@
 
   // ---------- settings ----------
   VIEWS.settings = function () {
-    $app.innerHTML = top() + '<div class="kicker">Me</div><h1>' + (S.name ? h(S.name) : 'Your settings') + '</h1>' +
+    $app.innerHTML = topMain() + band('Me', S.name ? h(S.name) : 'Your settings') + '' +
       '<h2>Tracking mode</h2><div class="seg" id="mode"><button data-m="nophoto" class="' + (S.mode === 'nophoto' ? 'on' : '') + '">Photo-free</button><button data-m="photo" class="' + (S.mode === 'photo' ? 'on' : '') + '">Photo diary</button></div>' +
       '<h2>My plan</h2><div class="days" id="days">' + DAY.map(function (d, i) { return '<button data-d="' + i + '" class="' + (S.days.indexOf(i) > -1 ? 'on' : '') + '">' + d + '</button>'; }).join('') + '</div>' +
       '<div class="spacer"></div><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
