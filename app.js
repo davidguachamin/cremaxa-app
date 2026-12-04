@@ -48,6 +48,14 @@
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     play: '<path d="M7 4v16l13-8z"/>',
     shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>',
+    clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15z"/><path d="M10 21h4"/>',
+    cam: '<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.300"/>',
+    mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="2.500"/><path d="M4.500 7.500L12 13l7.500-5.500"/>',
+    save: '<path d="M12 4v11M7.500 10.500L12 15l4.500-4.500"/><path d="M5 19.500h14"/>',
+    restore: '<path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500"/><path d="M4.500 4v4h4"/>',
+    trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7"/>',
     share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>'
   };
   function I(n) { return '<svg class="i" viewBox="0 0 24 24">' + (ICON[n] || '') + '</svg>'; }
@@ -57,6 +65,7 @@
   function startOfWeek(d) { d = new Date(d); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - dow(d)); return d; }
   function fmtDate(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
   function toast(msg) {
+    [].forEach.call(document.querySelectorAll('.toast'), function (x) { x.remove(); });
     var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
     document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2600);
   }
@@ -87,6 +96,13 @@
     return Object.keys(days).length;
   }
   function target() { return Math.max(1, S.days.length); }
+  // S.goals remembers the weekly goal over time, so changing the plan never rewrites past weeks
+  function targetFor(w) { var n = target(); (S.goals || []).forEach(function (g, i) { if (!i || new Date(g.t) <= w) n = g.n; }); return n; }
+  function setDays(days) {
+    var now = startOfWeek(new Date()).toISOString(), g = S.goals || [{ t: S.created || now, n: target() }];
+    if (g.length > 1 && g[g.length - 1].t === now) g.pop();
+    S.days = days.sort(); g.push({ t: now, n: target() }); S.goals = g;
+  }
   // Week streak with streak savers (Duolingo-style): everyone starts with 1 saver and earns 1 more
   // for every 4 weeks that meet the plan (max 2). A missed week uses a saver instead of resetting the streak.
   // The current week counts once met and never breaks the streak while it is still running.
@@ -96,7 +112,7 @@
     var first = S.sessions.reduce(function (a, x) { return x.t < a ? x.t : a; }, S.sessions[0].t);
     var w = startOfWeek(first), cur = startOfWeek(new Date()), met = 0;
     for (var i = 0; i < 260 && w < cur; i++) {
-      if (weekCount(w) >= target()) { out.n++; met++; if (met % 4 === 0) out.bank = Math.min(2, out.bank + 1); out.savedLast = false; }
+      if (weekCount(w) >= targetFor(w)) { out.n++; met++; if (met % 4 === 0) out.bank = Math.min(2, out.bank + 1); out.savedLast = false; }
       else if (out.n > 0 && out.bank > 0) { out.bank--; out.savedLast = true; }
       else { out.n = 0; out.savedLast = false; }
       w.setDate(w.getDate() + 7);
@@ -129,6 +145,7 @@
     if (timerState && location.hash !== '#session') stopTimer(true);
     var r = (location.hash || '#home').slice(1);
     if (!S.onboarded) r = 'onboard';
+    if (r !== 'settings') me.open = '';
     document.body.classList.toggle('sess', r === 'session');
     var showTabs = ['home', 'progress', 'learn', 'shop', 'settings'].indexOf(r) > -1;
     $tabs.hidden = !showTabs; document.body.classList.toggle('no-tabs', !showTabs);
@@ -158,7 +175,7 @@
         '<p class="lead">Guided sessions, gentle reminders and a private place to follow how your skin feels. Free with your mask.</p>' +
         '<div class="spacer"></div><label class="field"><span>What should we call you? (optional)</span><input id="nm" autocomplete="given-name" value="' + h(S.name) + '" placeholder="First name"></label>' +
         '<div class="card"><div class="row"><b>Private by default.</b></div><p class="muted">Everything you add stays on this phone. Nothing is shared unless you choose to register your mask.</p></div>' +
-        '<button class="btn" id="next">Get started</button><div class="spacer"></div>' + restoreBtn('Restore a safety copy');
+        '<button class="btn" id="next">Get started</button><div class="spacer"></div>' + restoreBtn('Restore a backup');
     } else if (ob.step === 1) {
       body = '<div class="kicker">Before your first session</div><h1>A few quick safety questions</h1><p class="muted">So we can let you know if it is worth checking with your GP first.</p><div class="spacer"></div>' +
         SAFETY.map(function (q) {
@@ -248,7 +265,7 @@
         (wk >= target() ? 'Weekly goal reached' : (target() - wk) + ' session' + (target() - wk === 1 ? '' : 's') + ' to go') + '</b>' +
         '<div class="ks">' + pct + '% of your ' + target() + '-day plan</div></div></div>' +
       '<button class="btn" id="start">' + I('play') + (doneToday() ? 'Start another session' : 'Start session') + '</button></section>' +
-      (S.safetyFlag ? '<div class="warn" style="margin-bottom:12px">Reminder: please check with your GP before using the mask. <a class="link" href="#settings">Review answers</a></div>' : '') +
+      (S.safetyFlag ? '<div class="warn" style="margin-bottom:12px">Reminder: please check with your GP before using the mask. <a class="link" href="#settings" data-open="safety">Review answers</a></div>' : '') +
       '<div class="tiles">' +
         '<a class="tile' + (checkinDue() ? ' hot' : '') + '" href="#checkin"><span class="ic">' + I('check') + '</span>Check-in' + (checkinDue() ? '<em>1</em>' : '') + '</a>' +
         '<a class="tile" href="#note"><span class="ic">' + I('pen') + '</span>Add note</a>' +
@@ -626,30 +643,57 @@
   };
 
   // ---------- settings ----------
+  // ---------- profile menu: each row says what it does and shows its current setting; tapping opens it in place ----------
+  var me = { open: '' };
+  var DAYN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  function rowIn(icon, title, sub) { return '<span class="ico">' + I(icon) + '</span><span class="mt"><b>' + title + '</b><span>' + sub + '</span></span>'; }
+  function rowOpen(id, icon, title, sub, body) {
+    var on = me.open === id;
+    return '<button class="mr" data-o="' + id + '" aria-expanded="' + on + '">' + rowIn(icon, title, sub) + '<svg class="i cv" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>' + (on ? '<div class="mb">' + body + '</div>' : '');
+  }
+  function rowLink(href, icon, title, sub, ext) { return '<a class="mr" href="' + href + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + rowIn(icon, title, sub) + '<svg class="i cv" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></a>'; }
+  function group(title, rows) { return '<h2>' + title + '</h2><div class="card flush menu">' + rows + '</div>'; }
+  document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('[data-open]'); if (a) me.open = a.dataset.open; });
+
   VIEWS.settings = function () {
-    $app.innerHTML = topMain() + band('Me', S.name ? h(S.name) : 'Your settings') + '' +
-      '<h2>Tracking mode</h2><div class="seg" id="mode"><button data-m="nophoto" class="' + (S.mode === 'nophoto' ? 'on' : '') + '">Photo-free</button><button data-m="photo" class="' + (S.mode === 'photo' ? 'on' : '') + '">Photo diary</button></div>' +
-      '<h2>My plan</h2><div class="days" id="days">' + DAY.map(function (d, i) { return '<button data-d="' + i + '" class="' + (S.days.indexOf(i) > -1 ? 'on' : '') + '">' + d + '</button>'; }).join('') + '</div>' +
-      '<div class="spacer"></div><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
-      '<h2>Reminders</h2><div class="card"><p class="muted">Add your session days to your phone calendar, with an alert at the time you choose.</p><div class="spacer"></div>' +
-      '<div class="row"><label class="field" style="margin:0;flex:1"><span>Time</span><input type="time" id="rt" value="' + (S.remTime || '20:00') + '"></label></div><div class="spacer"></div><button class="btn dark" id="ics">Add to my calendar</button></div>' +
-      '<h2>Mask registration</h2><div class="card">' + (S.registered ? '<p>Registered to <b>' + h(S.registered.email) + '</b>' + (S.registered.order ? ' · order ' + h(S.registered.order) : '') + '</p>' : '<p class="muted">Not registered.</p><div class="spacer"></div><button class="btn small dark" id="reg">Register my mask</button>') + '</div>' +
-      '<h2>Safety answers</h2><div class="card">' + (S.safetyFlag ? '<div class="warn">You answered yes to at least one safety question. Please check with your GP before use.</div><div class="spacer"></div>' : '<p class="muted">No issues flagged.</p><div class="spacer"></div>') + '<button class="btn small ghost" id="saf">Answer again</button></div>' +
-      '<h2>Your data</h2><div class="card"><p class="muted">Your sessions, check-ins, notes and photos are stored only on this phone. Save a safety copy now and then, so you can bring them back on this phone or a new one.</p><div class="spacer"></div>' +
-      '<button class="btn dark" id="exp">Save a safety copy</button><div class="spacer"></div>' + restoreBtn('Restore a safety copy') + '<p class="small" style="margin-top:8px">The copy includes your photos and safety answers, so keep it somewhere private.</p><div class="spacer"></div><button class="btn small danger" id="del">Delete everything</button><div id="delc"></div></div>' +
-      '<p class="small" style="margin:18px 0">Cremaxa app v1 · Cosmetic device; results vary. · <a class="link" href="' + link('/policies/privacy-policy', 'privacy') + '" target="_blank" rel="noopener">Privacy</a></p>';
-    [].forEach.call($app.querySelectorAll('#mode button'), function (b) { b.onclick = function () { S.mode = b.dataset.m; save(); VIEWS.settings(); toast(S.mode === 'photo' ? 'Photo diary on' : 'Photo-free mode on'); }; });
-    [].forEach.call($app.querySelectorAll('#days button'), function (b) { b.onclick = function () { var d = +b.dataset.d, i = S.days.indexOf(d); if (i > -1) { if (S.days.length > 1) S.days.splice(i, 1); } else S.days.push(d); S.days.sort(); save(); VIEWS.settings(); }; });
-    [].forEach.call($app.querySelectorAll('#len button'), function (b) { b.onclick = function () { S.minutes = +b.dataset.m; save(); VIEWS.settings(); }; });
-    document.getElementById('ics').onclick = function () { S.remTime = document.getElementById('rt').value || '20:00'; save(); downloadIcs(); };
-    var reg = document.getElementById('reg'); if (reg) reg.onclick = function () { S.onboarded = false; ob.step = 4; save(); route(); };
-    document.getElementById('saf').onclick = function () { S.onboarded = false; ob.step = 1; save(); route(); };
-    document.getElementById('exp').onclick = saveCopy; bindRestore();
-    document.getElementById('del').onclick = function () {
-      document.getElementById('delc').innerHTML = '<div class="spacer"></div><div class="warn">This removes all sessions, check-ins, notes and photos from this phone. It cannot be undone.<div class="spacer"></div><div class="row"><button class="btn small danger" id="dy" style="background:var(--red);color:#fff">Yes, delete</button><button class="btn small ghost" id="dn">Cancel</button></div></div>';
-      document.getElementById('dn').onclick = function () { document.getElementById('delc').innerHTML = ''; };
-      document.getElementById('dy').onclick = function () { photoClear().then(function () { S = blank(); save(); ob.step = 0; go('#home'); toast('All data deleted'); }); };
-    };
+    var n = weekStreak(), tot = S.sessions.length, all = SAFETY.every(function (q) { return typeof S.safety[q.id] === 'boolean'; });
+    $app.innerHTML = topMain() + '<div class="band prof"><span class="pav">' + h((S.name || 'C').trim()[0] || 'C').toUpperCase() + '</span><div><h1>' + (S.name ? h(S.name) : 'Your profile') + '</h1><p>' +
+      (tot ? tot + ' session' + (tot === 1 ? '' : 's') + (n ? ' · ' + n + '-week streak' : '') : 'No sessions yet') + '</p></div><button data-o="name" aria-expanded="' + (me.open === 'name') + '">' + (S.name ? 'Edit' : 'Add name') + '</button></div>' +
+      (me.open === 'name' ? '<div class="card"><label class="field"><span>First name</span><input id="nm" maxlength="40" autocomplete="given-name" value="' + h(S.name) + '"></label><button class="btn dark" id="nms">Save</button></div>' : '') +
+      group('My routine',
+        rowOpen('days', 'cal', 'Session days', S.days.map(function (d) { return DAYN[d]; }).join(', '), '<p>Tap the days you want to use your mask.</p><div class="days" id="days">' + DAY.map(function (d, i) { return '<button data-d="' + i + '" aria-label="' + DAYN[i] + '" class="' + (S.days.indexOf(i) > -1 ? 'on' : '') + '">' + d + '</button>'; }).join('') + '</div>') +
+        rowOpen('len', 'clock', 'Session length', S.minutes + ' minutes', '<div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 minutes</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 minutes</button></div>') +
+        rowOpen('rem', 'bell', 'Reminders', S.remTime ? 'Calendar alert at ' + h(S.remTime) : 'Get an alert on your session days', '<p>Pick a time. Your session days are added to your phone calendar, with an alert.</p><label class="field"><span>Time</span><input type="time" id="rt" value="' + h(S.remTime || '20:00') + '"></label><button class="btn dark" id="ics">Add to my calendar</button>')) +
+      group('My progress',
+        '<button class="mr" id="photo" role="switch" aria-checked="' + (S.mode === 'photo') + '">' + rowIn('cam', 'Progress photos', 'Take private selfies and see them side by side in Progress') + '<i class="tg"></i></button>') +
+      group('Help and safety',
+        rowLink('#guide', 'book', 'How to wear the mask', '4 quick steps') +
+        rowOpen('safety', 'shield', 'Safety check', S.safetyFlag ? 'Check with your GP before using the mask' : all ? 'No concerns from your answers' : 'Answer 5 short questions',
+          (S.safetyFlag ? '<div class="warn">One or more of your answers means LED light may not suit you. Please check with your GP or pharmacist first.</div>' : '<p>Update your answers if anything changes.</p>') +
+          SAFETY.map(function (q) { var v = S.safety[q.id]; return '<div class="sq"><b>' + q.q + '</b><div class="yn" data-q="' + q.id + '"><button class="' + (v === false ? 'on' : '') + '" data-v="0">No</button><button class="' + (v === true ? 'on' : '') + '" data-v="1">Yes</button></div></div>'; }).join('')) +
+        rowLink(link('/apps/track123', 'me-track'), 'truck', 'Track my order', 'See where your parcel is', true) +
+        rowLink('mailto:' + CFG.support, 'mail', 'Contact us', CFG.support) +
+        // shown once registration really reaches us (CFG.klaviyoEnabled)
+        (CFG.klaviyoEnabled && !S.registered ? '<button class="mr" id="reg">' + rowIn('check', 'Register my mask', 'Get care tips by email') + '</button>' : '')) +
+      group('Backup',
+        '<button class="mr" id="exp">' + rowIn('save', 'Back up my data', 'Save a copy in case you lose or change your phone') + '</button>' +
+        '<label class="mr">' + rowIn('restore', 'Restore a backup', 'Bring your history back from a saved copy') + '<input type="file" accept=".json,application/json" id="rst" hidden></label>' +
+        rowOpen('del', 'trash', 'Delete all my data', 'Remove everything from this phone', '<div class="warn">This removes all your sessions, check-ins, notes and photos. It can\'t be undone, so back up first if you might want them.</div><div class="spacer"></div><div class="row"><button class="btn ghost" data-o="del">Cancel</button><button class="btn danger" id="dy" style="background:var(--red);color:#fff">Delete</button></div>')) +
+      '<p class="small" style="margin:18px 0">Your data stays on this phone. A backup includes your photos and safety answers, so keep it private. <a class="link" href="' + link('/policies/privacy-policy', 'privacy') + '" target="_blank" rel="noopener">Privacy policy</a></p>';
+
+    var el = function (id) { return document.getElementById(id); };
+    var each = function (q, f) { [].forEach.call($app.querySelectorAll(q), f); };
+    function redraw(focus) { var y = window.scrollY; save(); VIEWS.settings(); window.scrollTo(0, y); var f = focus && $app.querySelector(focus); if (f) f.focus({ preventScroll: true }); }
+    each('[data-o]', function (b) { b.onclick = function () { var id = b.dataset.o; me.open = me.open === id ? '' : id; redraw('[data-o="' + id + '"]'); }; });
+    each('#days button', function (b) { b.onclick = function () { var d = +b.dataset.d, i = S.days.indexOf(d); var ds = S.days.slice(); if (i > -1) { if (ds.length === 1) return toast('Keep at least one day'); ds.splice(i, 1); } else ds.push(d); setDays(ds); redraw('#days [data-d="' + d + '"]'); }; });
+    each('#len button', function (b) { b.onclick = function () { S.minutes = +b.dataset.m; redraw('#len [data-m="' + b.dataset.m + '"]'); }; });
+    each('.yn button', function (b) { b.onclick = function () { var q = b.parentNode.dataset.q; S.safety[q] = b.dataset.v === '1'; S.safetyFlag = SAFETY.some(function (x) { return S.safety[x.id] === true; }); redraw('[data-q="' + q + '"] .on'); }; });
+    if (el('nms')) el('nms').onclick = function () { S.name = el('nm').value.trim().slice(0, 40); me.open = ''; save(); route(); toast('Saved'); };
+    if (el('ics')) el('ics').onclick = function () { S.remTime = el('rt').value || '20:00'; downloadIcs(); redraw('#ics'); };
+    el('photo').onclick = function () { S.mode = S.mode === 'photo' ? 'nophoto' : 'photo'; redraw('#photo'); toast(S.mode === 'photo' ? 'Progress photos are on' : 'Progress photos are off. Saved photos are kept.'); };
+    if (el('reg')) el('reg').onclick = function () { S.onboarded = false; ob.step = 4; save(); route(); };
+    el('exp').onclick = saveCopy; bindRestore();
+    if (el('dy')) el('dy').onclick = function () { photoClear().then(function () { S = blank(); save(); ob.step = 0; me.open = ''; go('#home'); toast('All data deleted'); }); };
   };
   // ---------- safety copy: one file with everything, photos included ----------
   function restoreBtn(t) { return '<label class="btn ghost" style="cursor:pointer">' + t + '<input type="file" accept=".json,application/json" id="rst" hidden></label>'; }
@@ -658,7 +702,7 @@
       var f = e.target.files[0]; e.target.value = ''; if (!f) return;
       f.text().then(function (t) { return restoreCopy(JSON.parse(t)); }).then(function (n) {
         go('#home'); toast('Restored: ' + n.sessions + ' session' + (n.sessions === 1 ? '' : 's') + (n.photos ? ' and ' + n.photos + ' photo' + (n.photos === 1 ? '' : 's') : ''));
-      }).catch(function (err) { toast(err && err.full ? 'Not enough space on this phone to restore' : 'That file is not a Cremaxa safety copy'); });
+      }).catch(function (err) { toast(err && err.full ? 'Not enough space on this phone to restore' : 'That file is not a Cremaxa backup'); });
     };
   }
   function saveCopy() {
@@ -667,7 +711,7 @@
         var fr = new FileReader(); fr.onload = function () { res({ t: p.t, data: fr.result }); }; fr.onerror = rej; fr.readAsDataURL(p.blob);
       }); }));
     }).then(function (photos) {
-      var name = 'cremaxa-safety-copy-' + dkey(new Date()) + '.json';
+      var name = 'cremaxa-backup-' + dkey(new Date()) + '.json';
       var text = JSON.stringify({ app: 'cremaxa', made: new Date().toISOString(), data: S, photos: photos });
       // iPhone Home Screen apps save files through the share sheet ("Save to Files")
       if (navigator.standalone && navigator.canShare) {
@@ -675,7 +719,7 @@
         if (navigator.canShare({ files: [f] })) return navigator.share({ files: [f] }).catch(function (e) { if (e.name !== 'AbortError') dl(name, 'application/json', text); });
       }
       dl(name, 'application/json', text);
-      toast('Safety copy saved' + (photos.length ? ' with ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') : ''));
+      toast('Backup saved' + (photos.length ? ' with ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') : ''));
     }).catch(function () { toast('Could not make the copy. Please try again.'); });
   }
   // Everything in the file is checked before use. Records are added to what is already here, never replaced;
@@ -700,6 +744,7 @@
       N.mode = d.mode === 'photo' ? 'photo' : 'nophoto'; N.minutes = d.minutes === 15 ? 15 : 10; N.colour = col(d.colour);
       var days = (Array.isArray(d.days) ? d.days : []).filter(function (x, i, a) { return [0, 1, 2, 3, 4, 5, 6].indexOf(x) > -1 && a.indexOf(x) === i; }).sort();
       if (days.length) N.days = days;
+      var goals = list(d.goals, function (x) { var n = num(x.n, 1, 7); return n && { n: n }; }); if (goals.length) N.goals = goals;
       SAFETY.forEach(function (q) { if (d.safety && typeof d.safety[q.id] === 'boolean') N.safety[q.id] = d.safety[q.id]; });
       N.safetyFlag = d.safetyFlag === true || SAFETY.some(function (q) { return N.safety[q.id]; });
       if (/^\d\d:\d\d$/.test(d.remTime)) N.remTime = d.remTime;
