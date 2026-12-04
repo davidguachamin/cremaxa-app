@@ -1,6 +1,6 @@
 /* Offline cache for the app shell. Bump VERSION on every release. */
-var VERSION = 'cremaxa-app-v1-8';
-var SHELL = ['./', 'index.html', 'app.css?v=8', 'app.js?v=8', 'manifest.webmanifest', 'icons/logo.png', 'icons/logo-dark.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg'];
+var VERSION = 'cremaxa-app-v1-9';
+var SHELL = ['./', 'index.html', 'app.css?v=9', 'app.js?v=9', 'manifest.webmanifest', 'icons/logo.png', 'icons/logo-dark.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {

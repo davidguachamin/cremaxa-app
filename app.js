@@ -148,7 +148,7 @@
         '<p class="lead">Guided sessions, gentle reminders and a private place to follow how your skin feels. Free with your mask.</p>' +
         '<div class="spacer"></div><label class="field"><span>What should we call you? (optional)</span><input id="nm" autocomplete="given-name" value="' + h(S.name) + '" placeholder="First name"></label>' +
         '<div class="card"><div class="row"><b>Private by default.</b></div><p class="muted">Everything you add stays on this phone. Nothing is shared unless you choose to register your mask.</p></div>' +
-        '<button class="btn" id="next">Get started</button>';
+        '<button class="btn" id="next">Get started</button><div class="spacer"></div>' + restoreBtn('Restore a safety copy');
     } else if (ob.step === 1) {
       body = '<div class="kicker">Before your first session</div><h1>A few quick safety questions</h1><p class="muted">So we can let you know if it is worth checking with your GP first.</p><div class="spacer"></div>' +
         SAFETY.map(function (q) {
@@ -180,6 +180,7 @@
   function choice(v, t, d) { return '<button class="choice ' + (S.mode === v ? 'on' : '') + '" data-mode="' + v + '"><span class="dot"></span><span><h3>' + t + '</h3><span class="muted">' + d + '</span></span></button>'; }
   function bindOnboard() {
     var next = document.getElementById('next');
+    if (ob.step === 0) bindRestore();
     if (ob.step === 0) next.onclick = function () { S.name = document.getElementById('nm').value.trim().slice(0, 40); save(); ob.step = 1; route(); };
     if (ob.step === 1) {
       [].forEach.call($app.querySelectorAll('.yn button'), function (b) {
@@ -638,8 +639,8 @@
       '<div class="row"><label class="field" style="margin:0;flex:1"><span>Time</span><input type="time" id="rt" value="' + (S.remTime || '20:00') + '"></label></div><div class="spacer"></div><button class="btn dark" id="ics">Add to my calendar</button></div>' +
       '<h2>Mask registration</h2><div class="card">' + (S.registered ? '<p>Registered to <b>' + h(S.registered.email) + '</b>' + (S.registered.order ? ' · order ' + h(S.registered.order) : '') + '</p>' : '<p class="muted">Not registered.</p><div class="spacer"></div><button class="btn small dark" id="reg">Register my mask</button>') + '</div>' +
       '<h2>Safety answers</h2><div class="card">' + (S.safetyFlag ? '<div class="warn">You answered yes to at least one safety question. Please check with your GP before use.</div><div class="spacer"></div>' : '<p class="muted">No issues flagged.</p><div class="spacer"></div>') + '<button class="btn small ghost" id="saf">Answer again</button></div>' +
-      '<h2>Your data</h2><div class="card"><p class="muted">Your sessions, check-ins, notes and photos are stored only on this phone.</p><div class="spacer"></div>' +
-      '<button class="btn ghost small" id="exp">Download my data</button><div class="spacer"></div><button class="btn small danger" id="del">Delete everything</button><div id="delc"></div></div>' +
+      '<h2>Your data</h2><div class="card"><p class="muted">Your sessions, check-ins, notes and photos are stored only on this phone. Save a safety copy now and then, so you can bring them back on this phone or a new one.</p><div class="spacer"></div>' +
+      '<button class="btn dark" id="exp">Save a safety copy</button><div class="spacer"></div>' + restoreBtn('Restore a safety copy') + '<p class="small" style="margin-top:8px">The copy includes your photos and safety answers, so keep it somewhere private.</p><div class="spacer"></div><button class="btn small danger" id="del">Delete everything</button><div id="delc"></div></div>' +
       '<p class="small" style="margin:18px 0">Cremaxa app v1 · Cosmetic device; results vary. · <a class="link" href="' + link('/policies/privacy-policy', 'privacy') + '" target="_blank" rel="noopener">Privacy</a></p>';
     [].forEach.call($app.querySelectorAll('#mode button'), function (b) { b.onclick = function () { S.mode = b.dataset.m; save(); VIEWS.settings(); toast(S.mode === 'photo' ? 'Photo diary on' : 'Photo-free mode on'); }; });
     [].forEach.call($app.querySelectorAll('#days button'), function (b) { b.onclick = function () { var d = +b.dataset.d, i = S.days.indexOf(d); if (i > -1) { if (S.days.length > 1) S.days.splice(i, 1); } else S.days.push(d); S.days.sort(); save(); VIEWS.settings(); }; });
@@ -647,16 +648,82 @@
     document.getElementById('ics').onclick = function () { S.remTime = document.getElementById('rt').value || '20:00'; save(); downloadIcs(); };
     var reg = document.getElementById('reg'); if (reg) reg.onclick = function () { S.onboarded = false; ob.step = 4; save(); route(); };
     document.getElementById('saf').onclick = function () { S.onboarded = false; ob.step = 1; save(); route(); };
-    document.getElementById('exp').onclick = function () { dl('cremaxa-my-data.json', 'application/json', JSON.stringify(S, null, 2)); };
+    document.getElementById('exp').onclick = saveCopy; bindRestore();
     document.getElementById('del').onclick = function () {
       document.getElementById('delc').innerHTML = '<div class="spacer"></div><div class="warn">This removes all sessions, check-ins, notes and photos from this phone. It cannot be undone.<div class="spacer"></div><div class="row"><button class="btn small danger" id="dy" style="background:var(--red);color:#fff">Yes, delete</button><button class="btn small ghost" id="dn">Cancel</button></div></div>';
       document.getElementById('dn').onclick = function () { document.getElementById('delc').innerHTML = ''; };
       document.getElementById('dy').onclick = function () { photoClear().then(function () { S = blank(); save(); ob.step = 0; go('#home'); toast('All data deleted'); }); };
     };
   };
+  // ---------- safety copy: one file with everything, photos included ----------
+  function restoreBtn(t) { return '<label class="btn ghost" style="cursor:pointer">' + t + '<input type="file" accept=".json,application/json" id="rst" hidden></label>'; }
+  function bindRestore() {
+    document.getElementById('rst').onchange = function (e) {
+      var f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      f.text().then(function (t) { return restoreCopy(JSON.parse(t)); }).then(function (n) {
+        go('#home'); toast('Restored: ' + n.sessions + ' session' + (n.sessions === 1 ? '' : 's') + (n.photos ? ' and ' + n.photos + ' photo' + (n.photos === 1 ? '' : 's') : ''));
+      }).catch(function (err) { toast(err && err.full ? 'Not enough space on this phone to restore' : 'That file is not a Cremaxa safety copy'); });
+    };
+  }
+  function saveCopy() {
+    photoAll().then(function (ps) {
+      return Promise.all(ps.map(function (p) { return new Promise(function (res, rej) {
+        var fr = new FileReader(); fr.onload = function () { res({ t: p.t, data: fr.result }); }; fr.onerror = rej; fr.readAsDataURL(p.blob);
+      }); }));
+    }).then(function (photos) {
+      var name = 'cremaxa-safety-copy-' + dkey(new Date()) + '.json';
+      var text = JSON.stringify({ app: 'cremaxa', made: new Date().toISOString(), data: S, photos: photos });
+      // iPhone Home Screen apps save files through the share sheet ("Save to Files")
+      if (navigator.standalone && navigator.canShare) {
+        var f = new File([text], name, { type: 'application/json' });
+        if (navigator.canShare({ files: [f] })) return navigator.share({ files: [f] }).catch(function (e) { if (e.name !== 'AbortError') dl(name, 'application/json', text); });
+      }
+      dl(name, 'application/json', text);
+      toast('Safety copy saved' + (photos.length ? ' with ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') : ''));
+    }).catch(function () { toast('Could not make the copy. Please try again.'); });
+  }
+  // Everything in the file is checked before use. Records are added to what is already here, never replaced;
+  // plan and settings come from the file only when this phone has not been set up yet.
+  function restoreCopy(file) {
+    var d = file && file.app === 'cremaxa' ? file.data : file; // older downloads hold the data on its own
+    if (!d || d.v !== 1 || !Array.isArray(d.sessions)) throw new Error('format');
+    var num = function (x, lo, hi) { x = Math.round(+x); return x >= lo && x <= hi ? x : null; };
+    var col = function (c) { return COLOURS.some(function (x) { return x.id === c; }) ? c : 'red'; };
+    var when = function (t) { var x = new Date(t); return typeof t === 'string' && !isNaN(x) ? x.toISOString() : null; };
+    var list = function (a, fn) { return (Array.isArray(a) ? a : []).map(function (x) { var t = x && when(x.t), o = t && fn(x); if (o) o.t = t; return o; }).filter(Boolean); };
+    var merge = function (a, b) { var m = {}; b.concat(a).forEach(function (x) { m[x.t] = x; }); return Object.keys(m).sort().map(function (k) { return m[k]; }); };
+    var sessions = list(d.sessions, function (x) { var m = num(x.min, 1, 60); return m && { min: m, colour: col(x.colour) }; });
+    var checkins = list(d.checkins, function (x) { var o = {}; return CHECK.every(function (c) { return (o[c.id] = num(x[c.id], 1, 5)); }) && o; });
+    var notes = list(d.notes, function (x) { return typeof x.text === 'string' && { text: x.text.slice(0, 2000) }; });
+    var photos = list(file.photos, function (x) { return typeof x.data === 'string' && /^data:image\/[\w.+-]+;base64,/.test(x.data) && { data: x.data }; });
+    var N = JSON.parse(JSON.stringify(S));
+    if (!S.onboarded && !S.sessions.length) {
+      N = blank();
+      N.onboarded = d.onboarded === true; N.guideSeen = d.guideSeen === true;
+      N.name = typeof d.name === 'string' ? d.name.slice(0, 40) : '';
+      N.mode = d.mode === 'photo' ? 'photo' : 'nophoto'; N.minutes = d.minutes === 15 ? 15 : 10; N.colour = col(d.colour);
+      var days = (Array.isArray(d.days) ? d.days : []).filter(function (x, i, a) { return [0, 1, 2, 3, 4, 5, 6].indexOf(x) > -1 && a.indexOf(x) === i; }).sort();
+      if (days.length) N.days = days;
+      SAFETY.forEach(function (q) { if (d.safety && typeof d.safety[q.id] === 'boolean') N.safety[q.id] = d.safety[q.id]; });
+      N.safetyFlag = d.safetyFlag === true || SAFETY.some(function (q) { return N.safety[q.id]; });
+      if (/^\d\d:\d\d$/.test(d.remTime)) N.remTime = d.remTime;
+      if (when(d.created)) N.created = when(d.created);
+      if (d.registered && typeof d.registered.email === 'string') N.registered = { email: d.registered.email.slice(0, 200), order: String(d.registered.order || '').slice(0, 40), t: when(d.registered.t), sent: d.registered.sent === true };
+    }
+    N.sessions = merge(S.sessions, sessions); N.checkins = merge(S.checkins, checkins); N.notes = merge(S.notes, notes);
+    return Promise.all(photos.map(function (p) { return fetch(p.data).then(function (r) { return r.blob(); }).then(function (b) { return { t: p.t, blob: b }; }); })).then(function (ps) {
+      return ps.length ? db().then(function (x) { return new Promise(function (res, rej) {
+        var tx = x.transaction('p', 'readwrite'); ps.forEach(function (p) { tx.objectStore('p').put(p); });
+        tx.oncomplete = res; tx.onerror = tx.onabort = function () { rej({ full: true }); };
+      }); }) : null;
+    }).then(function () {
+      try { localStorage.setItem(KEY, JSON.stringify(N)); } catch (e) { throw { full: true }; }
+      S = N; return { sessions: sessions.length, photos: photos.length };
+    });
+  }
   function dl(name, type, text) {
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name;
-    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
   }
   function downloadIcs() {
     var by = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], t = (S.remTime || '20:00').replace(':', '') + '00', d = new Date();
