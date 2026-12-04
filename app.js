@@ -293,38 +293,24 @@
 
   // ---------- wearing guide (NuFACE-style walkthrough before the first session) ----------
   var guide = { step: 0, from: 'learn' };
-  var G = 'stroke="#DEB25C" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"';
-  var FACE = '<path d="M120 28c40 0 62 32 62 74 0 50-28 86-62 86s-62-36-62-86c0-42 22-74 62-74z" ' + G + ' opacity=".35"/>';
-  var MASK = '<path d="M120 34c36 0 56 28 56 66 0 46-25 80-56 80s-56-34-56-80c0-38 20-66 56-66z" fill="#221b1f" stroke="#DEB25C" stroke-width="2.2"/>' +
-    '<path d="M86 100q16-9 30 0q-15 7-30 0zM124 100q14-9 30 0q-15 7-30 0z" fill="#141114" stroke="#DEB25C" stroke-width="1.4"/>' +
-    '<path d="M106 150q14 8 28 0q-14 5-28 0z" fill="#141114" stroke="#DEB25C" stroke-width="1.4"/>';
   var GUIDE = [
-    { t: 'Cleanse and pat dry', d: 'Start with a clean face. Remove make-up and sunscreen, then pat your skin dry.',
-      svg: FACE + '<path d="M96 96q8 6 16 0M128 96q8 6 16 0" ' + G + '/><path d="M110 140q10 6 20 0" ' + G + '/>' +
-        '<path d="M196 54c0 0-10 12-10 18a10 10 0 0 0 20 0c0-6-10-18-10-18z" ' + G + '/><path d="M44 120c0 0-8 10-8 15a8 8 0 0 0 16 0c0-5-8-15-8-15z" ' + G + '/><path d="M200 130l4 8 8 4-8 4-4 8-4-8-8-4 8-4z" fill="#DEB25C"/>' },
-    { t: 'Add a serum (optional)', d: 'A gentle serum or a sheet mask works well underneath. Let it settle for a minute.',
-      svg: FACE + '<path d="M96 96q8 6 16 0M128 96q8 6 16 0" ' + G + '/><path d="M110 140q10 6 20 0" ' + G + '/>' +
-        '<rect x="176" y="24" width="18" height="34" rx="4" ' + G + '/><path d="M180 24v-8h10v8M185 58v14" ' + G + '/><path d="M185 82c0 0-6 8-6 12a6 6 0 0 0 12 0c0-4-6-12-6-12z" fill="#DEB25C"/>' },
-    { t: 'Put it on and tighten the straps', d: 'Place the mask on your face and adjust the side straps at your ears until it sits snug.',
-      svg: MASK + '<path d="M64 104H28M176 104h36" ' + G + '/><path d="M36 96l-8 8 8 8M204 96l8 8-8 8" ' + G + '/>' },
-    { t: 'Switch on and choose a colour', d: 'Hold the forehead button for 3 to 5 seconds. Each tap moves to the next colour; the 8th tap starts auto cycle.',
-      svg: MASK + '<circle cx="120" cy="58" r="7" fill="#DEB25C"/><circle cx="120" cy="58" r="16" ' + G + ' opacity=".6"/><circle cx="120" cy="58" r="26" ' + G + ' opacity=".25"/>' +
-        [['#e0342b',70],['#2f6df0',95],['#3ac06b',120],['#f2c230',145],['#9b51e0',170]].map(function (c) { return '<circle cx="' + c[1] + '" cy="206" r="6" fill="' + c[0] + '"/>'; }).join('') },
-    { t: 'Lie back, eyes closed', d: '10 to 15 minutes, lying down with your eyes closed. No reading or TV. The app times it and chimes at the end.',
-      svg: '<defs><radialGradient id="gg"><stop offset="0" stop-color="#e0342b" stop-opacity=".7"/><stop offset="1" stop-color="#e0342b" stop-opacity="0"/></radialGradient></defs><circle cx="120" cy="108" r="96" fill="url(#gg)"/>' + MASK +
-        '<path d="M90 100q12 6 24 0M126 100q12 6 24 0" stroke="#e0342b" stroke-width="2" fill="none"/><text x="120" y="210" text-anchor="middle" fill="#DEB25C" font-family="Arial" font-size="15" font-weight="700" letter-spacing="2">10–15 MIN</text>' }
+    { img: 'wear-1-cleanse', t: 'Cleanse and pat dry', d: 'Take off make-up and sunscreen, then pat your skin dry. A gentle serum underneath is optional.' },
+    { img: 'wear-2-straps', x: '88%', t: 'Put it on and tighten the straps', d: 'Adjust the side straps at your ears until the mask sits snug.' },
+    { img: 'wear-3-button', t: 'Switch on and choose a colour', d: 'Hold the forehead button for 3 to 5 seconds. Each tap changes the colour, and the 8th starts auto cycle. Then close your eyes.' },
+    { img: 'wear-4-relax', t: 'Lie back, eyes closed', d: 'Relax for 10 to 15 minutes. No reading or TV. The app times it and chimes at the end.' }
   ];
-  VIEWS.guide = function () {
+  function gsrc(g) { return 'img/' + g.img + '.jpg'; }
+  VIEWS.guide = function (prev) {
     var i = guide.step, g = GUIDE[i], lastStep = i === GUIDE.length - 1;
-    $app.innerHTML = top('<a class="link" href="#home" id="gx">Skip</a>') +
-      '<div class="kicker">How to wear · step ' + (i + 1) + ' of ' + GUIDE.length + '</div>' +
-      '<div class="steps" style="margin:10px 0 14px">' + GUIDE.map(function (_, k) { return '<i class="' + (k <= i ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
-      '<div class="gart"><svg viewBox="0 0 240 220" aria-hidden="true">' + g.svg + '</svg></div>' +
-      '<h1>' + g.t + '</h1><p class="lead">' + g.d + '</p><div class="spacer"></div>' +
-      '<div class="row">' + (i ? '<button class="btn ghost" id="gb">Back</button>' : '') + '<button class="btn" id="gn">' + (lastStep ? (guide.from === 'start' ? 'I\'m ready, start' : 'Done') : 'Next') + '</button></div>';
+    GUIDE.forEach(function (x) { new Image().src = gsrc(x); }); // ready before the next tap
+    // full-screen photo story; the previous photo stays underneath so steps cross-fade
+    $app.innerHTML = top() + '<section class="gd">' + (prev ? '<img class="gp" src="' + gsrc(prev) + '" style="--px:' + (prev.x || '50%') + '" alt="">' : '') + '<img class="gp in" src="' + gsrc(g) + '" style="--px:' + (g.x || '50%') + '" alt="">' +
+      '<div class="gtop"><div class="gbars">' + GUIDE.map(function (_, k) { return '<i class="' + (k <= i ? 'on' : '') + '"></i>'; }).join('') + '</div><a href="#home" id="gx">Skip</a></div>' +
+      '<div class="gtxt"><div class="kicker">Step ' + (i + 1) + ' of ' + GUIDE.length + '</div><h1>' + g.t + '</h1><p>' + g.d + '</p>' +
+      '<div class="gact">' + (i ? '<button class="gback" id="gb" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>' : '') + '<button class="btn" id="gn">' + (lastStep ? (guide.from === 'start' ? 'I\'m ready, start' : 'Done') : 'Next') + '</button></div></div></section>';
     function finish() { S.guideSeen = true; save(); go(guide.from === 'start' ? '#prep' : '#home'); }
-    document.getElementById('gn').onclick = function () { if (lastStep) return finish(); guide.step++; VIEWS.guide(); window.scrollTo(0, 0); };
-    var gb = document.getElementById('gb'); if (gb) gb.onclick = function () { guide.step--; VIEWS.guide(); };
+    document.getElementById('gn').onclick = function () { if (lastStep) return finish(); guide.step++; VIEWS.guide(g); };
+    var gb = document.getElementById('gb'); if (gb) gb.onclick = function () { guide.step--; VIEWS.guide(g); };
     document.getElementById('gx').onclick = function (e) { e.preventDefault(); finish(); };
   };
 
@@ -606,7 +592,7 @@
   // ---------- learn ----------
   VIEWS.learn = function () {
     $app.innerHTML = top() + '<div class="kicker">Learn</div><h1>Using your Cremaxa mask</h1>' +
-      '<a class="card dark" href="#guide" id="lg" style="display:flex;gap:14px;align-items:center"><span class="ico dark" style="background:#2a2226">' + I('play') + '</span><span style="flex:1"><b style="display:block">Step-by-step wearing guide</b><span class="muted">5 illustrated steps, about a minute</span></span></a>' +
+      '<a class="card dark" href="#guide" id="lg" style="display:flex;gap:14px;align-items:center"><span class="ico dark" style="background:#2a2226">' + I('play') + '</span><span style="flex:1"><b style="display:block">Step-by-step wearing guide</b><span class="muted">4 photo steps, under a minute</span></span></a>' +
       '<img class="hero-img" src="https://cremaxa.com/cdn/shop/t/5/assets/em-xmas-hero.jpg" alt="Woman relaxing with the Cremaxa mask" loading="lazy">' +
       '<div class="card flush">' + acc('How to use it', '<ol><li>Cleanse, pat dry, remove make-up and sunscreen.</li><li>Optional: apply a gentle serum or a sheet mask.</li><li>Put the mask on and tighten the side straps at your ears.</li><li>Hold the forehead button 3 to 5 seconds to switch on.</li><li>Tap to choose a colour. The 8th tap starts auto cycle.</li><li>Lie back, eyes closed, for 10 to 15 minutes. No reading or TV.</li><li>Switch off, moisturise, wipe the mask.</li></ol>', true) +
       acc('How often?', '<p>3 to 5 times a week works for most people. Keep it steady: a regular routine matters more than long sessions. Do not go beyond 15 minutes per session.</p>') +
