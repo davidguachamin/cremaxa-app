@@ -304,7 +304,7 @@
   // ---------- wearing guide (NuFACE-style walkthrough before the first session) ----------
   var guide = { step: 0, from: 'learn' };
   var GUIDE = [
-    { img: 'wear-1-cleanse', t: 'Cleanse and pat dry', d: 'Take off make-up and sunscreen, then pat your skin dry. A gentle serum underneath is optional.' },
+    { img: 'wear-1-cleanse', x: '62%', t: 'Cleanse and pat dry', d: 'Take off make-up and sunscreen, then pat your skin dry. A gentle serum underneath is optional.' },
     { img: 'wear-2-straps', x: '88%', t: 'Put it on and tighten the straps', d: 'Adjust the side straps at your ears until the mask sits snug.' },
     { img: 'wear-3-button', t: 'Switch on and choose a colour', d: 'Hold the forehead button for 3 to 5 seconds. Each tap changes the colour, and the 8th starts auto cycle. Then close your eyes.' },
     { img: 'wear-4-relax', t: 'Lie back, eyes closed', d: 'Relax for 10 to 15 minutes. No reading or TV. The app times it and chimes at the end.' }
