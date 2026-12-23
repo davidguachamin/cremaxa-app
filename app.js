@@ -167,6 +167,11 @@
     { id: 'skin', q: 'Are you being treated by a doctor for a skin condition, or do you have broken or irritated skin on your face?' }
   ];
   var VIEWS = {};
+  // light sensitivity (epilepsy question): no colour-changing auto cycle, anywhere
+  function lightRisk() { return S.safety && S.safety.epilepsy === true; }
+  function safeColour() { if (lightRisk() && S.colour === 'cycle') { S.colour = 'red'; save(); } }
+  // any "yes": a one-time "my GP says it is fine" confirmation before the first session
+  function needsGp() { return S.safetyFlag && !S.gpOk; }
   VIEWS.onboard = function () {
     var steps = '<div class="steps">' + [0, 1, 2, 3, 4].map(function (i) { return '<i class="' + (i <= ob.step ? 'on' : '') + '"></i>'; }).join('') + '</div>';
     var body = '';
@@ -215,7 +220,7 @@
       });
       var anyYes = SAFETY.some(function (q) { return S.safety[q.id] === true; });
       if (anyYes) document.getElementById('sf').innerHTML = '<div class="warn"><b>Please check with your GP or pharmacist before using the mask.</b> One or more of your answers means LED light may not suit you right now. You can still explore the app.</div><div class="spacer"></div>';
-      next.onclick = function () { S.safetyFlag = anyYes; save(); ob.step = 2; route(); };
+      next.onclick = function () { S.safetyFlag = anyYes; if (anyYes) S.gpOk = false; safeColour(); save(); ob.step = 2; route(); };
     }
     if (ob.step === 2) {
       [].forEach.call($app.querySelectorAll('.choice'), function (b) { b.onclick = function () { S.mode = b.dataset.mode; save(); VIEWS.onboard(); }; });
@@ -274,10 +279,11 @@
       '</div>' +
       '<div class="grid3"><div class="stat"><small>' + I('shield') + saverLine(si) + '</small><b>' + si.n + '</b><span>Week streak</span></div><div class="stat"><b>' + S.sessions.length + '</b><span>Sessions</span></div><div class="stat"><b>' + totalMinutes() + '</b><span>Minutes</span></div></div>' +
       (si.savedLast ? '<div class="ok" style="margin-bottom:12px">' + I('shield') + ' A streak saver covered last week, so your ' + si.n + '-week streak is safe. Aim for your ' + target() + ' sessions this week.</div>' : '') +
-      '<h2>Routines</h2><div class="routines">' + ROUTINES.map(function (r) {
+      '<h2>Routines</h2><div class="routines">' + ROUTINES.filter(function (r) { return !(lightRisk() && r.colour === 'cycle'); }).map(function (r) {
         var c = colourOf(r.colour);
         return '<button class="rt" data-r="' + r.id + '"><i style="--c:' + (r.colour === 'cycle' ? '#e0342b' : c.c) + ';background:' + c.c + '"></i><b>' + r.name + '</b><span>' + c.name + ' · ' + r.min + ' min</span></button>';
       }).join('') + '</div>' +
+      (lightRisk() ? '<p class="small" style="margin:-4px 0 12px">Colour ritual is hidden because you told us you have epilepsy or light sensitivity.</p>' : '') +
       (checkinDue() ? '<div class="card"><div class="kicker">30 seconds</div><h3 style="margin:4px 0 6px">Weekly skin check-in</h3><p class="muted">Rate how your skin looks and feels this week.</p><div class="spacer"></div><a class="btn dark" href="#checkin">Do my check-in</a></div>' : '') +
       '<div class="card"><div class="ch"><h3>This week</h3><a class="small" href="#progress" style="font-weight:700;color:var(--brand-dk)">See all</a></div>' + weekStrip() + '</div>' +
       '<div class="card"><h3 style="margin-bottom:6px">Quick tips</h3><ul class="list"><li>Cleanse and pat dry first. No make-up or sunscreen.</li><li>Hold the forehead button 3 to 5 seconds to switch on, then tap to change colour.</li><li>Wipe the inside with a soft dry cloth afterwards.</li></ul></div>';
@@ -297,7 +303,7 @@
     { id: 'ritual', name: 'Colour ritual', colour: 'cycle', min: 15 }
   ];
   function colourOf(id) { return COLOURS.filter(function (c) { return c.id === id; })[0] || COLOURS[0]; }
-  function startFlow() { if (!S.guideSeen) { guide.step = 0; guide.from = 'start'; go('#guide'); } else go('#prep'); }
+  function startFlow() { if (needsGp()) { go('#gp'); return; } if (!S.guideSeen) { guide.step = 0; guide.from = 'start'; go('#guide'); } else go('#prep'); }
   // premium week badge: thin gold gradient ring on a dark disc, count in the centre
   function weekRing(done, goal) {
     var R = 24, C = 2 * Math.PI * R, f = Math.min(1, done / goal);
@@ -323,7 +329,7 @@
   var GUIDE = [
     { img: 'wear-1-cleanse', x: '62%', t: 'Cleanse and pat dry', d: 'Take off make-up and sunscreen, then pat your skin dry. A gentle serum underneath is optional.' },
     { img: 'wear-2-straps', x: '88%', t: 'Put it on and tighten the straps', d: 'Adjust the side straps at your ears until the mask sits snug.' },
-    { img: 'wear-3-button', t: 'Switch on and choose a colour', d: 'Hold the forehead button for 3 to 5 seconds. Each tap changes the colour, and the 8th starts auto cycle. Then close your eyes.' },
+    { img: 'wear-3-button', t: 'Switch on and choose a colour', d: 'Hold the forehead button for 3 to 5 seconds. Each tap changes the colour, and the 8th starts auto cycle, which changes colour by itself. Skip auto cycle if you have epilepsy or light sensitivity. Then close your eyes.' },
     { img: 'wear-4-relax', t: 'Lie back, eyes closed', d: 'Relax for 10 to 15 minutes. No reading or TV. The app times it and chimes at the end.' }
   ];
   function gsrc(g) { return 'img/' + g.img + '.jpg'; }
@@ -343,6 +349,8 @@
 
   // ---------- session prep ----------
   VIEWS.prep = function () {
+    if (needsGp()) return VIEWS.gp();
+    safeColour();
     $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
       band('Before you start', 'Get ready') + '' +
       '<div class="card stack">' +
@@ -350,16 +358,31 @@
       prepItem('Remove make-up and sunscreen') +
       prepItem('Optional: a gentle serum or sheet mask') +
       prepItem('Mask charged (green light when full)') + '</div>' +
-      '<h2>Which colour will you use?</h2><div class="swatches">' + COLOURS.map(function (c) {
+      '<h2>Which colour will you use?</h2><div class="swatches">' + COLOURS.filter(function (c) { return !(lightRisk() && c.id === 'cycle'); }).map(function (c) {
         return '<button class="sw ' + (S.colour === c.id ? 'on' : '') + '" data-c="' + c.id + '"><i style="--c:' + c.c + ';background:' + c.c + '"></i>' + c.name + '</button>';
       }).join('') + '</div>' +
-      '<p class="small" style="margin-top:8px">Tap the forehead button to move to the next colour. The 8th tap starts auto cycle.</p>' +
+      (lightRisk() ? '<div class="warn" style="margin-top:10px">Auto cycle is switched off for you, because you told us you have epilepsy or light sensitivity. Choose one colour and stop after the 7th tap: the 8th tap starts the colour-changing mode.</div>'
+        : '<p class="small" style="margin-top:8px">Tap the forehead button to move to the next colour. The 8th tap starts auto cycle, which changes colour by itself.</p>') +
       '<h2>How long?</h2><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
       '<div class="spacer"></div><button class="btn" id="go">Mask on, start timer</button>';
     [].forEach.call($app.querySelectorAll('.sw'), function (b) { b.onclick = function () { S.colour = b.dataset.c; save(); VIEWS.prep(); }; });
     [].forEach.call($app.querySelectorAll('#len button'), function (b) { b.onclick = function () { S.minutes = +b.dataset.m; save(); VIEWS.prep(); }; });
     [].forEach.call($app.querySelectorAll('.prep'), function (l) { l.onclick = function () { l.classList.toggle('on'); }; });
     document.getElementById('go').onclick = function () { initAudio(); go('#session'); };
+  };
+  // ---------- GP confirmation (any safety "yes") ----------
+  VIEWS.gp = function () {
+    var ep = lightRisk();
+    $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
+      band('Before your first session', 'Please check with your GP') +
+      '<div class="warn" style="margin-bottom:14px">One or more of your safety answers means LED light may not suit you. Please speak to your GP or pharmacist before using the mask.</div>' +
+      (ep ? '<div class="card"><p style="margin:0">Because you told us you have <b>epilepsy or light sensitivity</b>, the colour-changing auto cycle is switched off in the app. If your GP says the mask is fine for you, use one steady colour only.</p></div>' : '') +
+      '<label class="check" style="margin:14px 0"><input type="checkbox" id="gpc"> My GP or pharmacist has told me LED light is fine for me</label>' +
+      '<button class="btn" id="gpgo" disabled>Continue</button><div class="spacer"></div>' +
+      '<a class="btn ghost" href="#settings" data-open="safety">Review my answers</a>';
+    var c = document.getElementById('gpc'), g = document.getElementById('gpgo');
+    c.onchange = function () { g.disabled = !c.checked; };
+    g.onclick = function () { if (!c.checked) return; S.gpOk = true; save(); startFlow(); };
   };
   function prepItem(t) { return '<label class="check prep"><input type="checkbox"> ' + t + '</label>'; }
 
@@ -377,6 +400,8 @@
   }
   function lockScreen() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {}); } catch (e) {} }
   VIEWS.session = function () {
+    if (needsGp()) { go('#gp'); return; }
+    safeColour();
     var col = COLOURS.filter(function (c) { return c.id === S.colour; })[0] || COLOURS[0];
     // LED ring (option B, 2 Dec 2026): 40 lights like the LEDs inside the mask, switching off one by one
     var N = 40, total = S.minutes * 60, cyc = col.id === 'cycle';
@@ -621,7 +646,7 @@
     $app.innerHTML = topMain() + band('Learn', 'Using your Cremaxa mask') + '' +
       '<a class="card dark" href="#guide" id="lg" style="display:flex;gap:14px;align-items:center"><span class="ico dark" style="background:#2a2226">' + I('play') + '</span><span style="flex:1"><b style="display:block">Step-by-step wearing guide</b><span class="muted">4 photo steps, under a minute</span></span></a>' +
       '<img class="hero-img" src="https://cremaxa.com/cdn/shop/t/5/assets/em-xmas-hero.jpg" alt="Woman relaxing with the Cremaxa mask" loading="lazy">' +
-      '<div class="card flush">' + acc('How to use it', '<ol><li>Cleanse, pat dry, remove make-up and sunscreen.</li><li>Optional: apply a gentle serum or a sheet mask.</li><li>Put the mask on and tighten the side straps at your ears.</li><li>Hold the forehead button 3 to 5 seconds to switch on.</li><li>Tap to choose a colour. The 8th tap starts auto cycle.</li><li>Lie back, eyes closed, for 10 to 15 minutes. No reading or TV.</li><li>Switch off, moisturise, wipe the mask.</li></ol>', true) +
+      '<div class="card flush">' + acc('How to use it', '<ol><li>Cleanse, pat dry, remove make-up and sunscreen.</li><li>Optional: apply a gentle serum or a sheet mask.</li><li>Put the mask on and tighten the side straps at your ears.</li><li>Hold the forehead button 3 to 5 seconds to switch on.</li><li>Tap to choose a colour. The 8th tap starts auto cycle, which changes colour by itself: do not use it if you have epilepsy or light sensitivity.</li><li>Lie back, eyes closed, for 10 to 15 minutes. No reading or TV.</li><li>Switch off, moisturise, wipe the mask.</li></ol>', true) +
       acc('How often?', '<p>3 to 5 times a week works for most people. Keep it steady: a regular routine matters more than long sessions. Do not go beyond 15 minutes per session.</p>') +
       acc('Charging', '<ul><li>Charge with the USB cable and a compatible charger.</li><li>The light is red while charging and green when full.</li><li>Do not charge it wet, near heat, or while wearing it.</li><li>Stop using it if the battery looks swollen or feels hot.</li></ul>') +
       acc('Cleaning and storage', '<ul><li>Wipe the inside after each use with a soft dry cloth.</li><li>Do not rinse it or put it in water.</li><li>Store it in its box, away from direct sun.</li></ul>') +
@@ -687,7 +712,7 @@
     each('[data-o]', function (b) { b.onclick = function () { var id = b.dataset.o; me.open = me.open === id ? '' : id; redraw('[data-o="' + id + '"]'); }; });
     each('#days button', function (b) { b.onclick = function () { var d = +b.dataset.d, i = S.days.indexOf(d); var ds = S.days.slice(); if (i > -1) { if (ds.length === 1) return toast('Keep at least one day'); ds.splice(i, 1); } else ds.push(d); setDays(ds); redraw('#days [data-d="' + d + '"]'); }; });
     each('#len button', function (b) { b.onclick = function () { S.minutes = +b.dataset.m; redraw('#len [data-m="' + b.dataset.m + '"]'); }; });
-    each('.yn button', function (b) { b.onclick = function () { var q = b.parentNode.dataset.q; S.safety[q] = b.dataset.v === '1'; S.safetyFlag = SAFETY.some(function (x) { return S.safety[x.id] === true; }); redraw('[data-q="' + q + '"] .on'); }; });
+    each('.yn button', function (b) { b.onclick = function () { var q = b.parentNode.dataset.q; S.safety[q] = b.dataset.v === '1'; if (S.safety[q]) S.gpOk = false; S.safetyFlag = SAFETY.some(function (x) { return S.safety[x.id] === true; }); safeColour(); save(); redraw('[data-q="' + q + '"] .on'); }; });
     if (el('nms')) el('nms').onclick = function () { S.name = el('nm').value.trim().slice(0, 40); me.open = ''; save(); route(); toast('Saved'); };
     if (el('ics')) el('ics').onclick = function () { S.remTime = el('rt').value || '20:00'; downloadIcs(); redraw('#ics'); };
     el('photo').onclick = function () { S.mode = S.mode === 'photo' ? 'nophoto' : 'photo'; redraw('#photo'); toast(S.mode === 'photo' ? 'Progress photos are on' : 'Progress photos are off. Saved photos are kept.'); };
