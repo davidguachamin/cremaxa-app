@@ -374,6 +374,30 @@
   // ---------- GP confirmation (any safety "yes") ----------
   VIEWS.gp = function () {
     var ep = lightRisk();
+    $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
+      band('Before your first session', 'Please check with your GP') +
+      '<div class="warn" style="margin-bottom:14px">One or more of your safety answers means LED light may not suit you. Please speak to your GP or pharmacist before using the mask.</div>' +
+      (ep ? '<div class="card"><p style="margin:0">Because you told us you have <b>epilepsy or light sensitivity</b>, the colour-changing auto cycle is switched off in the app. If your GP says the mask is fine for you, use one steady colour only.</p></div>' : '') +
+      '<label class="check" style="margin:14px 0"><input type="checkbox" id="gpc"> My GP or pharmacist has told me LED light is fine for me</label>' +
+      '<button class="btn" id="gpgo" disabled>Continue</button><div class="spacer"></div>' +
+      '<a class="btn ghost" href="#settings" data-open="safety">Review my answers</a>';
+    var c = document.getElementById('gpc'), g = document.getElementById('gpgo');
+    c.onchange = function () { g.disabled = !c.checked; };
+    g.onclick = function () { if (!c.checked) return; S.gpOk = true; save(); startFlow(); };
+  };
+  function prepItem(t) { return '<label class="check prep"><input type="checkbox"> ' + t + '</label>'; }
+
+  // ---------- timer ----------
+  var audioCtx = null, wakeLock = null;
+  function initAudio() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {} }
+  function chime() {
+    if (!audioCtx) return;
+    [660, 880, 990].forEach(function (f, i) {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.35;
+      o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 1);
+    });
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   }
   // calm sound (23 Dec 2026): soft ocean waves + low pad, made in the browser, plays while the timer runs
   var calm = null;
@@ -398,7 +422,7 @@
     var oscs = [110, 164.81, 220.5].map(function (f) { var o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(pad); o.start(now); return o; });
     src.start(now); lfo.start(now);
     calm = { out: out, nodes: oscs.concat([src, lfo]) };
-    $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
+  }
   function calmStop() {
     if (!calm || !audioCtx) { calm = null; return; }
     var k = calm, t = audioCtx.currentTime; calm = null;
@@ -406,37 +430,6 @@
     k.nodes.forEach(function (n) { try { n.stop(t + 1.6); } catch (e) {} });
   }
   function calmLabel() { return S.calm ? 'Calm sound: on' : 'Calm sound: off'; }
-      band('Before your first session', 'Please check with your GP') +
-      '<div class="warn" style="margin-bottom:14px">One or more of your safety answers means LED light may not suit you. Please speak to your GP or pharmacist before using the mask.</div>' +
-      (ep ? '<div class="card"><p style="margin:0">Because you told us you have <b>epilepsy or light sensitivity</b>, the colour-changing auto cycle is switched off in the app. If your GP says the mask is fine for you, use one steady colour only.</p></div>' : '') +
-      '<label class="check" style="margin:14px 0"><input type="checkbox" id="gpc"> My GP or pharmacist has told me LED light is fine for me</label>' +
-      '<button class="btn" id="gpgo" disabled>Continue</button><div class="spacer"></div>' +
-      '<a class="btn ghost" href="#settings" data-open="safety">Review my answers</a>';
-    var c = document.getElementById('gpc'), g = document.getElementById('gpgo');
-    c.onchange = function () { g.disabled = !c.checked; };
-    g.onclick = function () { if (!c.checked) return; S.gpOk = true; save(); startFlow(); };
-  };
-  function prepItem(t) { return '<label class="check prep"><input type="checkbox"> ' + t + '</label>'; }
-
-  // ---------- timer ----------
-  var audioCtx = null, wakeLock = null;
-  function initAudio() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {} }
-  function chime() {
-    if (!audioCtx) return;
-      '<div style="text-align:center;margin:0 0 16px"><button class="calm' + (S.calm ? ' on' : '') + '" id="calm" aria-pressed="' + (S.calm ? 'true' : 'false') + '">' + I('play') + '<span>' + calmLabel() + '</span></button><div class="muted calmnote">Soft ocean waves for your session</div></div>' +
-    [660, 880, 990].forEach(function (f, i) {
-      var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.35;
-    if (S.calm) calmStart();
-    document.getElementById('calm').onclick = function () {
-      S.calm = !S.calm; save();
-      if (S.calm && timerState && !timerState.paused) calmStart(); else calmStop();
-      this.classList.toggle('on', S.calm); this.setAttribute('aria-pressed', S.calm ? 'true' : 'false'); this.querySelector('span').textContent = calmLabel();
-    };
-      o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-      o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 1);
-    });
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-  }
   function lockScreen() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {}); } catch (e) {} }
   VIEWS.session = function () {
     if (needsGp()) { go('#gp'); return; }
@@ -456,8 +449,15 @@
       '<svg viewBox="0 0 300 300" aria-hidden="true">' + dots + '</svg>' +
       '<div class="t"><b id="tm">' + mmss(total) + '</b><span>' + h(col.name) + ' light</span></div></div></div>' +
       '<p class="muted" style="text-align:center;margin:10px 0 18px" id="msg">Eyes closed. Each light goes out as time passes.</p>' +
+      '<div style="text-align:center;margin:0 0 16px"><button class="calm' + (S.calm ? ' on' : '') + '" id="calm" aria-pressed="' + (S.calm ? 'true' : 'false') + '">' + I('play') + '<span>' + calmLabel() + '</span></button><div class="muted calmnote">Soft ocean waves for your session</div></div>' +
       '<div class="row"><button class="btn ghost" id="pause">Pause</button><button class="btn" id="done">Finish now</button></div>';
     lockScreen();
+    if (S.calm) calmStart();
+    document.getElementById('calm').onclick = function () {
+      S.calm = !S.calm; save();
+      if (S.calm && timerState && !timerState.paused) calmStart(); else calmStop();
+      this.classList.toggle('on', S.calm); this.setAttribute('aria-pressed', S.calm ? 'true' : 'false'); this.querySelector('span').textContent = calmLabel();
+    };
     var leds = $app.querySelectorAll('.led'), tm = document.getElementById('tm'), lr = document.getElementById('lr');
     function tick() {
       if (!timerState) return;
