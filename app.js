@@ -858,7 +858,8 @@
   // anyone who was already using the app before codes existed keeps full access
   if (!isDemo && !S.unlocked && (S.onboarded || S.sessions.length)) { S.unlocked = true; save(); }
   var PREVIEW = !isDemo && !S.unlocked;
-  var LOCKED = ['onboard', 'prep', 'session', 'done', 'checkin', 'note', 'settings'];
+  // prep + session open in preview (23 Dec 2026) so visitors can try the timer; finishing leads to the unlock page
+  var LOCKED = ['onboard', 'done', 'checkin', 'note', 'settings'];
   if (PREVIEW) {
     save = function () {}; // preview never writes to the phone
     S = blank(); S.onboarded = true; S.guideSeen = true; S.name = 'Sophie'; S.days = [0, 2, 4, 6];
