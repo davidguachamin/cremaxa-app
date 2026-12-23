@@ -364,7 +364,7 @@
     $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
       // prep v1-22 (23 Dec 2026): short title, 3 quick-check chips instead of a tick list, shorter hints, one clear start button
       '<div class="band pband"><h1>Get ready</h1></div>' +
-      '<div class="qchk">' + ['Clean, dry face', 'No make-up', 'Mask charged'].map(function (t) { return '<span>' + I('check') + t + '</span>'; }).join('') + '</div>' +
+      '<div class="qchk">' + ['Clean face', 'No make-up', 'Charged'].map(function (t) { return '<span>' + I('check') + t + '</span>'; }).join('') + '</div>' +
       '<h2 class="ph">Colour</h2><div class="swatches">' + COLOURS.filter(function (c) { return !(lightRisk() && c.id === 'cycle'); }).map(function (c) {
         return '<button class="sw ' + (S.colour === c.id ? 'on' : '') + '" data-c="' + c.id + '"><i style="--c:' + c.c + ';background:' + c.c + '"></i>' + (c.id === 'other' ? 'Other' : c.name) + '</button>';
       }).join('') + '</div>' +
