@@ -416,9 +416,5 @@ h2.ph{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--m
 .btn.pgo{margin-top:28px;gap:8px}
 .btn.pgo svg{width:18px;height:18px;fill:currentColor;stroke:none}
 
-/* dark top fades into the page (23 Dec 2026, v1-24): no rounded bottom, long soft fade like premium wellness apps */
-.hero,.band{border-radius:0;
-  background:linear-gradient(180deg,rgba(247,242,236,0) calc(100% - 170px),rgba(247,242,236,.06) calc(100% - 140px),rgba(247,242,236,.2) calc(100% - 110px),rgba(247,242,236,.42) calc(100% - 80px),rgba(247,242,236,.68) calc(100% - 50px),rgba(247,242,236,.9) calc(100% - 22px),var(--bg) 100%),
-    radial-gradient(120% 120% at 100% 0%,var(--ink2) 0%,var(--ink) 55%,var(--deep) 100%)}
-.hero,.hero.h4{padding-bottom:120px;margin-bottom:-78px}
-.band,.band.pband{padding-bottom:112px;margin-bottom:-74px}
+/* dark top v1-25 (23 Dec 2026): straight edge with a thin gold line, no rounded corners, no fade */
+.hero,.band{border-radius:0;border-bottom:1px solid rgba(222,178,92,.35)}
