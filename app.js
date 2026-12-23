@@ -39,6 +39,8 @@
   // ---------- helpers ----------
   var $app = document.getElementById('app');
   var $tabs = document.getElementById('tabs');
+  // centre timer button in the bottom menu (23 Dec 2026): the session timer is one tap away from every main screen
+  $tabs.querySelector('.tm').onclick = function (e) { e.preventDefault(); initAudio(); startFlow(); };
   var $bar = document.getElementById('bar');
   var ICON = {
     check: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
@@ -867,7 +869,7 @@
     S.checkins.push({ t: new Date(Date.now() - 2 * 864e5).toISOString() }); // keeps the check-in prompt quiet, shows no ratings
     document.body.classList.add('pv-on');
     var pv = document.createElement('div'); pv.className = 'pv';
-    pv.innerHTML = '<span>Preview with sample data</span><span class="pv-a"><a href="#unlock">I have a code</a><a class="pv-buy" href="' + link('/products/red-light-therapy-mask', 'preview-bar') + '" target="_blank" rel="noopener">Get the mask</a></span>';
+    pv.innerHTML = '<span class="pv-t"><i></i>Preview<em>Sample data</em></span><span class="pv-a"><a href="#unlock">Have a code?</a><a class="pv-buy" href="' + link('/products/red-light-therapy-mask', 'preview-bar') + '" target="_blank" rel="noopener">Get the mask</a></span>';
     document.body.insertBefore(pv, document.body.firstChild);
   }
   VIEWS.unlock = function () {

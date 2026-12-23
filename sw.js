@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump VERSION on every release. */
-var VERSION = 'cremaxa-app-v1-19';
+var VERSION = 'cremaxa-app-v1-20';
 var SHELL = ['./', 'index.html', 'app.css?v=13', 'app.js?v=13', 'manifest.webmanifest', 'icons/logo.png', 'icons/logo-dark.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg',
   'img/wear-1-cleanse.jpg', 'img/wear-2-straps.jpg', 'img/wear-3-button.jpg', 'img/wear-4-relax.jpg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); })); });

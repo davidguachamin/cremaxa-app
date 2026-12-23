@@ -360,3 +360,18 @@ body.sess .ledring{width:min(78vw,300px)}
 body.sess .btn,body.sess .calm,body.sess .ui-top .link{border-radius:6px}
 body.sess{padding-bottom:0}
 body.sess.pv-on #app{min-height:calc(100dvh - var(--bar) - 45px - var(--safe-t))}
+
+/* centre timer button in the bottom menu (23 Dec 2026) */
+.tabs a.tm{flex:0 0 60px;height:60px;margin:-16px 4px -4px;border-radius:50%;color:#141114;background:linear-gradient(145deg,#ecc77a,#DEB25C 55%,#c4943d);box-shadow:0 8px 20px rgba(222,178,92,.38),0 0 0 4px rgba(28,24,27,.9)}
+.tabs a.tm svg{width:28px;height:28px;stroke-width:2.2}
+.tabs a.tm:active{transform:scale(.92)}
+
+/* preview bar redesign (23 Dec 2026): slim dark bar, gold label, one clear button */
+.pv{box-sizing:border-box;height:calc(44px + var(--safe-t));background:#141114;color:#F4EFE8;border-bottom:1px solid rgba(222,178,92,.28);padding:var(--safe-t) max(14px,env(safe-area-inset-right,0px)) 0 max(14px,env(safe-area-inset-left,0px))}
+.pv-t{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#DEB25C;min-width:0;white-space:nowrap}
+.pv-t i{width:6px;height:6px;border-radius:50%;background:#DEB25C;box-shadow:0 0 8px rgba(222,178,92,.9)}
+.pv-t em{font-style:normal;font-weight:400;letter-spacing:0;text-transform:none;font-size:12px;color:#a79e96;overflow:hidden;text-overflow:ellipsis}
+.pv-a{gap:4px;align-items:center}
+.pv a{border:0;border-radius:6px;padding:7px 10px;font-size:12px;font-weight:700;color:#F4EFE8;background:transparent}
+.pv a.pv-buy{background:#DEB25C;color:#141114}
+body.sess.pv-on #app{min-height:calc(100dvh - var(--bar) - 44px - var(--safe-t))}
