@@ -337,3 +337,9 @@ body.sess .btn.ghost{background:transparent;border-color:#4a4045;color:#F4EFE8}
 .mr[data-o="del"] .mt b{color:var(--red)}
 .mb .days{gap:5px}
 .mb .days button{aspect-ratio:auto;min-width:0;height:46px}
+/* preview mode bar (23 Dec 2026) */
+.pv{position:relative;z-index:45;background:#E3B85F;color:#141114;font-size:12.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(8px + var(--safe-t)) 14px 8px}
+.pv-a{display:flex;gap:6px;flex:none}
+.pv a{color:#141114;text-decoration:none;border:1.5px solid #141114;border-radius:999px;padding:5px 10px;font-size:11.5px;white-space:nowrap}
+.pv a.pv-buy{background:#141114;color:#fff}
+body.pv-on .ui-top{padding-top:0;height:64px}

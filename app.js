@@ -145,6 +145,7 @@
     if (timerState && location.hash !== '#session') stopTimer(true);
     var r = (location.hash || '#home').slice(1);
     if (!S.onboarded) r = 'onboard';
+    if (PREVIEW && LOCKED.indexOf(r) > -1) r = 'unlock';
     if (r !== 'settings') me.open = '';
     document.body.classList.toggle('sess', r === 'session');
     var showTabs = ['home', 'progress', 'learn', 'shop', 'settings'].indexOf(r) > -1;
@@ -804,6 +805,47 @@
     dl('cremaxa-reminders.ics', 'text/calendar', ics);
     toast('Open the file to add it to your calendar');
   }
+
+  // ---------- unlock code + preview mode (23 Dec 2026) ----------
+  // Buyers unlock with the code from the order confirmation email or the box card
+  // (app.cremaxa.com/?unlock=GLOW26). Everyone else sees a preview with sample data:
+  // nothing is saved and sessions cannot start. Add new codes to CODES; never remove old ones.
+  var CODES = ['GLOW26'];
+  function codeOk(c) { return CODES.indexOf(String(c || '').trim().toUpperCase()) > -1; }
+  var urlCode = (location.search.match(/[?&]unlock=([^&#]*)/) || [])[1];
+  if (urlCode && codeOk(decodeURIComponent(urlCode))) { S.unlocked = true; save(); history.replaceState(null, '', location.pathname + location.hash); }
+  var isDemo = /[?&]demo\b/.test(location.search);
+  // anyone who was already using the app before codes existed keeps full access
+  if (!isDemo && !S.unlocked && (S.onboarded || S.sessions.length)) { S.unlocked = true; save(); }
+  var PREVIEW = !isDemo && !S.unlocked;
+  var LOCKED = ['onboard', 'prep', 'session', 'done', 'checkin', 'note', 'settings'];
+  if (PREVIEW) {
+    save = function () {}; // preview never writes to the phone
+    S = blank(); S.onboarded = true; S.guideSeen = true; S.name = 'Sophie'; S.days = [0, 2, 4, 6];
+    for (var pi = 40; pi >= 1; pi--) { var pd = new Date(); pd.setDate(pd.getDate() - pi); if ([0, 2, 4, 6].indexOf(dow(pd)) > -1 && pi !== 12) { pd.setHours(20, 10); S.sessions.push({ t: pd.toISOString(), min: pi % 3 ? 10 : 15, colour: pi % 2 ? 'red' : 'blue' }); } }
+    S.checkins.push({ t: new Date(Date.now() - 2 * 864e5).toISOString() }); // keeps the check-in prompt quiet, shows no ratings
+    document.body.classList.add('pv-on');
+    var pv = document.createElement('div'); pv.className = 'pv';
+    pv.innerHTML = '<span>Preview with sample data</span><span class="pv-a"><a href="#unlock">I have a code</a><a class="pv-buy" href="' + link('/products/red-light-therapy-mask', 'preview-bar') + '" target="_blank" rel="noopener">Get the mask</a></span>';
+    document.body.insertBefore(pv, document.body.firstChild);
+  }
+  VIEWS.unlock = function () {
+    $app.innerHTML = top('<a class="link" href="#home">Back</a>') + band('This is a preview', 'The full app comes with your mask') +
+      '<div class="card"><p style="margin:0 0 14px">Every Cremaxa mask comes with the free app: your own plan, a session timer that chimes, a step-by-step wearing guide and a private progress diary.</p>' +
+      '<label class="field"><span>Bought a mask? Enter the code from your order confirmation email</span><input id="uc" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code"></label>' +
+      '<button class="btn" id="ub">Unlock my app</button><p class="small" id="ue" role="alert" style="color:#b3473a;min-height:18px;margin:8px 0 0"></p></div>' +
+      '<a class="btn dark" href="' + link('/products/red-light-therapy-mask', 'preview-unlock') + '" target="_blank" rel="noopener">Shop the mask</a>' +
+      '<p class="small" style="margin:14px 0 0;text-align:center">No code? Email ' + h(CFG.support) + ' with your order number.</p>';
+    var uc = document.getElementById('uc'), ue = document.getElementById('ue');
+    function go2() {
+      if (!codeOk(uc.value)) { ue.textContent = 'That code does not match. Check your order confirmation email.'; return; }
+      var N = blank(); N.unlocked = true;
+      try { localStorage.setItem(KEY, JSON.stringify(N)); } catch (e) {}
+      history.replaceState(null, '', location.pathname); location.reload();
+    }
+    document.getElementById('ub').onclick = go2;
+    uc.onkeydown = function (e) { if (e.key === 'Enter') go2(); };
+  };
 
   // ---------- demo data (?demo) for previews only ----------
   if (/[?&]demo\b/.test(location.search) && !S.sessions.length) {
