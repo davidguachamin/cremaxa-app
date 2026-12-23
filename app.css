@@ -337,6 +337,12 @@ body.sess .btn.ghost{background:transparent;border-color:#4a4045;color:#F4EFE8}
 .mr[data-o="del"] .mt b{color:var(--red)}
 .mb .days{gap:5px}
 .mb .days button{aspect-ratio:auto;min-width:0;height:46px}
+
+/* calm sound toggle on the timer screen (23 Dec 2026) */
+.calm{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;border:1px solid #4a4045;background:transparent;color:#F4EFE8;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.calm svg{width:16px;height:16px}
+.calm.on{background:var(--gold,#DEB25C);border-color:var(--gold,#DEB25C);color:#141114}
+.calmnote{font-size:12px;margin-top:6px}
 /* preview mode bar (23 Dec 2026) */
 .pv{position:relative;z-index:45;background:#E3B85F;color:#141114;font-size:12.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(8px + var(--safe-t)) 14px 8px}
 .pv-a{display:flex;gap:6px;flex:none}

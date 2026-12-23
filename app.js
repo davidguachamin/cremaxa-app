@@ -374,7 +374,38 @@
   // ---------- GP confirmation (any safety "yes") ----------
   VIEWS.gp = function () {
     var ep = lightRisk();
+  }
+  // calm sound (23 Dec 2026): soft ocean waves + low pad, made in the browser, plays while the timer runs
+  var calm = null;
+  function calmStart() {
+    initAudio(); if (!audioCtx || calm) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    var c = audioCtx, sr = c.sampleRate, len = sr * 8, F = Math.round(sr * 0.5), buf = c.createBuffer(2, len + F, sr);
+    for (var ch = 0; ch < 2; ch++) {
+      var d = buf.getChannelData(ch), last = 0;
+      for (var i = 0; i < len + F; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+      for (var j = 0; j < F; j++) d[j] = d[j] * (j / F) + d[len + j] * (1 - j / F);
+    }
+    var now = c.currentTime, out = c.createGain(); out.gain.setValueAtTime(0.0001, now); out.gain.exponentialRampToValueAtTime(0.5, now + 4); out.connect(c.destination);
+    var src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = 0; src.loopEnd = len / sr;
+    var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.4;
+    var wave = c.createGain(); wave.gain.value = 0.55;
+    var lfo = c.createOscillator(); lfo.frequency.value = 0.085;
+    var lfoF = c.createGain(); lfoF.gain.value = 320; lfo.connect(lfoF); lfoF.connect(lp.frequency);
+    var lfoG = c.createGain(); lfoG.gain.value = 0.35; lfo.connect(lfoG); lfoG.connect(wave.gain);
+    src.connect(lp); lp.connect(wave); wave.connect(out);
+    var pad = c.createGain(); pad.gain.value = 0.035; pad.connect(out);
+    var oscs = [110, 164.81, 220.5].map(function (f) { var o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(pad); o.start(now); return o; });
+    src.start(now); lfo.start(now);
+    calm = { out: out, nodes: oscs.concat([src, lfo]) };
     $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
+  function calmStop() {
+    if (!calm || !audioCtx) { calm = null; return; }
+    var k = calm, t = audioCtx.currentTime; calm = null;
+    try { k.out.gain.cancelScheduledValues(t); k.out.gain.setValueAtTime(Math.max(k.out.gain.value, 0.0001), t); k.out.gain.exponentialRampToValueAtTime(0.0001, t + 1.5); } catch (e) {}
+    k.nodes.forEach(function (n) { try { n.stop(t + 1.6); } catch (e) {} });
+  }
+  function calmLabel() { return S.calm ? 'Calm sound: on' : 'Calm sound: off'; }
       band('Before your first session', 'Please check with your GP') +
       '<div class="warn" style="margin-bottom:14px">One or more of your safety answers means LED light may not suit you. Please speak to your GP or pharmacist before using the mask.</div>' +
       (ep ? '<div class="card"><p style="margin:0">Because you told us you have <b>epilepsy or light sensitivity</b>, the colour-changing auto cycle is switched off in the app. If your GP says the mask is fine for you, use one steady colour only.</p></div>' : '') +
@@ -392,8 +423,15 @@
   function initAudio() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {} }
   function chime() {
     if (!audioCtx) return;
+      '<div style="text-align:center;margin:0 0 16px"><button class="calm' + (S.calm ? ' on' : '') + '" id="calm" aria-pressed="' + (S.calm ? 'true' : 'false') + '">' + I('play') + '<span>' + calmLabel() + '</span></button><div class="muted calmnote">Soft ocean waves for your session</div></div>' +
     [660, 880, 990].forEach(function (f, i) {
       var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.35;
+    if (S.calm) calmStart();
+    document.getElementById('calm').onclick = function () {
+      S.calm = !S.calm; save();
+      if (S.calm && timerState && !timerState.paused) calmStart(); else calmStop();
+      this.classList.toggle('on', S.calm); this.setAttribute('aria-pressed', S.calm ? 'true' : 'false'); this.querySelector('span').textContent = calmLabel();
+    };
       o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
       o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 1);
     });
@@ -429,7 +467,7 @@
         tm.textContent = mmss(left);
         var lit = Math.ceil(left / total * N);
         for (var k = 0; k < N; k++) leds[k].classList.toggle('off', k >= lit);
-        if (left <= 0) { chime(); return complete(total); }
+        if (left <= 0) { calmStop(); chime(); return complete(total); }
       }
       timerState.raf = setTimeout(tick, 250);
     }
@@ -438,6 +476,7 @@
       if (!timerState) return;
       timerState.paused = !timerState.paused;
       if (!timerState.paused) timerState.end = Date.now() + timerState.left * 1000;
+      if (timerState.paused) calmStop(); else if (S.calm) calmStart();
       this.textContent = timerState.paused ? 'Resume' : 'Pause';
       lr.classList.toggle('paused', timerState.paused);
       document.getElementById('msg').textContent = timerState.paused ? 'Paused. Switch the mask off if you are taking a break.' : 'Eyes closed. Each light goes out as time passes.';
@@ -449,6 +488,7 @@
   function stopTimer(discard) {
     if (timerState) clearTimeout(timerState.raf);
     timerState = null;
+    calmStop();
     try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
   }
   function complete(secs) {
