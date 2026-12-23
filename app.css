@@ -375,3 +375,33 @@ body.sess.pv-on #app{min-height:calc(100dvh - var(--bar) - 45px - var(--safe-t))
 .pv a{border:0;border-radius:6px;padding:7px 10px;font-size:12px;font-weight:700;color:#F4EFE8;background:transparent}
 .pv a.pv-buy{background:#DEB25C;color:#141114}
 body.sess.pv-on #app{min-height:calc(100dvh - var(--bar) - 44px - var(--safe-t))}
+
+/* home v1-21 (23 Dec 2026): big start button + week dots; lighter header icons; no timer tab in the bottom menu */
+.ui-top .chip{height:36px;gap:5px;padding:0 12px 0 10px;background:transparent;border:1px solid rgba(255,255,255,.16);font-size:14px}
+.ui-top .chip svg{width:16px;height:16px;fill:var(--brand)}
+.ui-top .rb{width:36px;height:36px;background:transparent;border:1px solid rgba(255,255,255,.16)}
+.ui-top .rb svg{width:18px;height:18px}
+.ui-top .rb.due:after{top:5px;right:6px}
+.hero.h4{text-align:center;padding-bottom:24px}
+.hero.h4 h1{margin:4px 0 0}
+.bigstart{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:148px;height:148px;margin:30px auto 0;border:0;border-radius:50%;cursor:pointer;color:#141114;
+  background:radial-gradient(circle at 35% 30%,#f2d28d,#DEB25C 55%,#c4943d);font:700 16px/1.1 inherit;font-family:inherit;
+  box-shadow:0 0 0 10px rgba(222,178,92,.12),0 0 0 22px rgba(222,178,92,.05),0 16px 44px rgba(222,178,92,.35);transition:transform .15s ease;-webkit-tap-highlight-color:transparent}
+.bigstart:active{transform:scale(.95)}
+.bigstart svg{width:40px;height:40px;fill:#141114;stroke:#141114;margin-left:5px}
+.bigstart span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.bigstart small{font-size:12px;font-weight:600;opacity:.75}
+.wk{display:flex;justify-content:center;gap:9px;margin:34px 0 0}
+.wk div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#a79e96}
+.wk i{width:30px;height:30px;box-sizing:border-box;border-radius:50%;border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;color:#141114}
+.wk .pl i{border:1px dashed rgba(222,178,92,.65)}
+.wk .td i{border:2px solid var(--brand)}
+.wk .td{color:#fff}
+.wk .dn i{background:var(--brand);border-color:var(--brand)}
+.wks{font-size:13px;color:rgba(255,255,255,.75);margin-top:12px}
+.pv2{display:flex;justify-content:center;gap:18px;margin-top:12px;font-size:13px;font-weight:700}
+.pv2 a{color:#F4EFE8;text-decoration:none;opacity:.85}
+.pv2 a.buy{color:var(--brand);opacity:1}
+/* the home page carries its own preview links, so the preview bar is hidden there */
+body.rt-home .pv{display:none}
+body.pv-on.rt-home .ui-top{padding-top:var(--safe-t);height:var(--bar)}

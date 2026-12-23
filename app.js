@@ -40,7 +40,6 @@
   var $app = document.getElementById('app');
   var $tabs = document.getElementById('tabs');
   // centre timer button in the bottom menu (23 Dec 2026): the session timer is one tap away from every main screen
-  $tabs.querySelector('.tm').onclick = function (e) { e.preventDefault(); initAudio(); startFlow(); };
   var $bar = document.getElementById('bar');
   var ICON = {
     check: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
@@ -150,6 +149,7 @@
     if (PREVIEW && LOCKED.indexOf(r) > -1) r = 'unlock';
     if (r !== 'settings') me.open = '';
     document.body.classList.toggle('sess', r === 'session');
+    document.body.classList.toggle('rt-home', r === 'home');
     var showTabs = ['home', 'progress', 'learn', 'shop', 'settings'].indexOf(r) > -1;
     $tabs.hidden = !showTabs; document.body.classList.toggle('no-tabs', !showTabs);
     [].forEach.call($tabs.querySelectorAll('a'), function (a) { a.classList.toggle('on', a.dataset.tab === r); });
@@ -262,17 +262,24 @@
   VIEWS.home = function () {
     var hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
     var wk = weekCount(startOfWeek(new Date())), np = nextPlanned();
-    var status;
-    if (doneToday()) status = '<div class="kicker">Done today</div><h1>Lovely work.</h1><p>Your next planned session is ' + (np ? np.toLocaleDateString('en-GB', { weekday: 'long' }) : 'not set') + '.</p>';
-    else if (plannedToday()) status = '<div class="kicker">Planned for today</div><h1>Time for your <span style="white-space:nowrap">' + S.minutes + '-minute</span> glow</h1><p>Lie back, eyes closed. We will time it for you.</p>';
-    else status = '<div class="kicker">Rest day</div><h1>Nothing planned today</h1><p>Fancy an extra session? Go for it.</p>';
-    var pct = Math.min(100, Math.round(wk / target() * 100)), si = streakInfo();
+    var title = doneToday() ? 'Lovely work' : plannedToday() ? 'Your <span style="white-space:nowrap">' + S.minutes + '-minute</span> glow' : 'Rest day';
+    // home hero v1-21 (23 Dec 2026): greeting, title, one big start button, the week as M-S dots
+    var days = sessionDays(), w0 = startOfWeek(new Date()), dots = '';
+    for (var di = 0; di < 7; di++) {
+      var dd = new Date(w0); dd.setDate(dd.getDate() + di);
+      var dk = dkey(dd), isT = dk === dkey(new Date()), dn = !!days[dk];
+      var pl = !dn && S.days.indexOf(di) > -1 && dk >= dkey(new Date());
+      dots += '<div class="' + (dn ? 'dn' : '') + (isT ? ' td' : '') + (pl ? ' pl' : '') + '"><i>' + (dn ? '✓' : '') + '</i>' + DAY[di] + '</div>';
+    }
+    var si = streakInfo();
+    var togo = wk >= target() ? 'Weekly goal reached' : (target() - wk) + ' to go';
     $app.innerHTML = topMain() +
-      '<section class="hero"><div class="greet">' + greet + (S.name ? ', <b>' + h(S.name) + '</b>' : '') + '</div>' + status +
-      '<div class="kpi">' + weekRing(wk, target()) + '<div><div class="kicker">This week</div><b class="kt">' +
-        (wk >= target() ? 'Weekly goal reached' : (target() - wk) + ' session' + (target() - wk === 1 ? '' : 's') + ' to go') + '</b>' +
-        '<div class="ks">' + pct + '% of your ' + target() + '-day plan</div></div></div>' +
-      '<button class="btn" id="start">' + I('play') + (doneToday() ? 'Start another session' : 'Start session') + '</button></section>' +
+      '<section class="hero h4"><div class="kicker">' + greet + (S.name ? ', ' + h(S.name) : '') + '</div><h1>' + title + '</h1>' +
+      '<button class="bigstart" id="start" aria-label="Start a ' + S.minutes + '-minute session">' + I('play') + '<span>' + (doneToday() ? 'Again' : 'Start') + '<small>' + S.minutes + ' min</small></span></button>' +
+      '<div class="wk" aria-label="' + wk + ' of ' + target() + ' sessions this week">' + dots + '</div>' +
+      '<div class="wks">' + wk + ' of ' + target() + ' this week · ' + togo + '</div>' +
+      (PREVIEW ? '<div class="pv2"><a href="#unlock">Have a code?</a><a class="buy" href="' + link('/products/red-light-therapy-mask', 'preview-home') + '" target="_blank" rel="noopener">Get the mask →</a></div>' : '') +
+      '</section>' +
       (S.safetyFlag ? '<div class="warn" style="margin-bottom:12px">Reminder: please check with your GP before using the mask. <a class="link" href="#settings" data-open="safety">Review answers</a></div>' : '') +
       '<div class="tiles">' +
         '<a class="tile' + (checkinDue() ? ' hot' : '') + '" href="#checkin"><span class="ic">' + I('check') + '</span>Check-in' + (checkinDue() ? '<em>1</em>' : '') + '</a>' +
