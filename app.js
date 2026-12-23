@@ -362,19 +362,16 @@
     if (needsGp()) return VIEWS.gp();
     safeColour();
     $app.innerHTML = top('<a class="link" href="#home">Close</a>') +
-      band('Before you start', 'Get ready') + '' +
-      '<div class="card stack">' +
-      prepItem('Cleanse your face and pat it dry') +
-      prepItem('Remove make-up and sunscreen') +
-      prepItem('Optional: a gentle serum or sheet mask') +
-      prepItem('Mask charged (green light when full)') + '</div>' +
-      '<h2>Which colour will you use?</h2><div class="swatches">' + COLOURS.filter(function (c) { return !(lightRisk() && c.id === 'cycle'); }).map(function (c) {
-        return '<button class="sw ' + (S.colour === c.id ? 'on' : '') + '" data-c="' + c.id + '"><i style="--c:' + c.c + ';background:' + c.c + '"></i>' + c.name + '</button>';
+      // prep v1-22 (23 Dec 2026): short title, 3 quick-check chips instead of a tick list, shorter hints, one clear start button
+      '<div class="band pband"><h1>Get ready</h1></div>' +
+      '<div class="qchk">' + ['Clean, dry face', 'No make-up', 'Mask charged'].map(function (t) { return '<span>' + I('check') + t + '</span>'; }).join('') + '</div>' +
+      '<h2 class="ph">Colour</h2><div class="swatches">' + COLOURS.filter(function (c) { return !(lightRisk() && c.id === 'cycle'); }).map(function (c) {
+        return '<button class="sw ' + (S.colour === c.id ? 'on' : '') + '" data-c="' + c.id + '"><i style="--c:' + c.c + ';background:' + c.c + '"></i>' + (c.id === 'other' ? 'Other' : c.name) + '</button>';
       }).join('') + '</div>' +
-      (lightRisk() ? '<div class="warn" style="margin-top:10px">Auto cycle is switched off for you, because you told us you have epilepsy or light sensitivity. Choose one colour and stop after the 7th tap: the 8th tap starts the colour-changing mode.</div>'
-        : '<p class="small" style="margin-top:8px">Tap the forehead button to move to the next colour. The 8th tap starts auto cycle, which changes colour by itself.</p>') +
-      '<h2>How long?</h2><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
-      '<div class="spacer"></div><button class="btn" id="go">Mask on, start timer</button>';
+      (lightRisk() ? '<div class="warn" style="margin-top:10px">Auto cycle is off for you (epilepsy or light sensitivity). Stop after the 7th tap: the 8th starts the colour-changing mode.</div>'
+        : '<p class="small phint">Tap the forehead button to change colour.</p>') +
+      '<h2 class="ph">Time</h2><div class="seg" id="len"><button data-m="10" class="' + (S.minutes === 10 ? 'on' : '') + '">10 min</button><button data-m="15" class="' + (S.minutes === 15 ? 'on' : '') + '">15 min</button></div>' +
+      '<button class="btn pgo" id="go">' + I('play') + 'Start timer</button>';
     [].forEach.call($app.querySelectorAll('.sw'), function (b) { b.onclick = function () { S.colour = b.dataset.c; save(); VIEWS.prep(); }; });
     [].forEach.call($app.querySelectorAll('#len button'), function (b) { b.onclick = function () { S.minutes = +b.dataset.m; save(); VIEWS.prep(); }; });
     [].forEach.call($app.querySelectorAll('.prep'), function (l) { l.onclick = function () { l.classList.toggle('on'); }; });
